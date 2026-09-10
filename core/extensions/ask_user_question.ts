@@ -120,7 +120,11 @@ export default function ask_user_question(pi: ExtensionAPI) {
             }
             const totalTabs = questions.length + 1; // questions + Submit
 
-            const result = await ctx.ui.custom<QuestionnaireResult>((tui, theme, _kb, done) => {
+            pi.events.emit("herdr:blocked", { active: true, label: "Waiting for user response" });
+
+            let result: QuestionnaireResult;
+            try {
+                result = await ctx.ui.custom<QuestionnaireResult>((tui, theme, _kb, done) => {
                 // State
                 let currentTab = 0;
                 let optionIndex = 0;
@@ -404,7 +408,10 @@ export default function ask_user_question(pi: ExtensionAPI) {
                     },
                     handleInput,
                 };
-            });
+                });
+            } finally {
+                pi.events.emit("herdr:blocked", { active: false });
+            }
 
             if (result.cancelled) {
                 return {
