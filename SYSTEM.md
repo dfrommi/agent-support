@@ -26,8 +26,7 @@ Subagents:
 {{PROJECT_CONTEXT}}
 
 The following skills provide specialized instructions for specific tasks.
-Use the read tool to load a skill's file fully when the task matches its description and the skill - unless already loaded in the conversation.
-When a skill file references a relative path, resolve it against the skill directory (parent of SKILL.md / dirname of the path), never relative to the project working directory. Use an absolute path or `cd` into the skill directory first.
+Use the `load_skill` tool to load a skill's content fully when the task matches its description and the skill - unless already loaded in the conversation.
 
 {{SKILLS}}
 
