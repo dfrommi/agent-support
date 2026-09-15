@@ -1,27 +1,10 @@
 /**
- * Overrides of pi's built-in behavior:
- * - Disables tools this repo doesn't want active.
- * - Rewrites the bash tool prompt to prefer gitignore-aware binaries
- *   ("find" -> "fd", "grep" -> "rg").
- * - Blocks bash commands that invoke find/grep, forcing fd/rg instead.
- *
- * The system prompt itself is assembled by `system-prompt-assembler.ts` from
- * `SYSTEM.md`; this module no longer touches it.
+ * Bash policy for the core package:
+ * - Rewrites the bash tool prompt to prefer gitignore-aware binaries.
+ * - Blocks bash commands that invoke find or grep.
  */
-
 import { createBashTool, isToolCallEventType, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { parse } from "unbash";
-
-const PI_DOCS_SECTION =
-	/\nPi documentation \(read only when the user asks about pi itself[^\n]*\):\n(?:- [^\n]*\n)*- [^\n]*/i;
-
-// Matches pi's conditional file-operations guideline after find is replaced by fd.
-export const BASH_FILE_OPS_GUIDELINE = "Use bash for file operations like ls, rg, fd";
-
-// Tools to disable at session start. Add or remove names here.
-const DISABLED_TOOLS: string[] = [
-	"copilot_credit_usage",
-];
 
 /** Word-boundary-safe swap so "finding"/"grepping" are never rewritten. */
 function swapCommandNames(text: string): string {
@@ -68,8 +51,8 @@ function buildBlockReason(used: string[]): string {
 	return `Blocked ${quoted}. Use ${alts} instead (faster, .gitignore-aware). Re-run the equivalent command with ${alts}.`;
 }
 
-export default function piOverrides(pi: ExtensionAPI) {
-	// Block find/grep before they run, forcing the gitignore-aware
+export default function bashPolicy(pi: ExtensionAPI) {
+	// Block find and grep before they run, forcing the gitignore-aware
 	// alternatives the prompt already recommends.
 	pi.on("tool_call", (event) => {
 		if (!isToolCallEventType("bash", event)) return undefined;
@@ -88,11 +71,6 @@ export default function piOverrides(pi: ExtensionAPI) {
 	});
 
 	pi.on("session_start", (_event, ctx) => {
-		if (DISABLED_TOOLS.length > 0) {
-			const active = pi.getActiveTools();
-			pi.setActiveTools(active.filter((name) => !DISABLED_TOOLS.includes(name)));
-		}
-
 		const bash = createBashTool(ctx.cwd);
 		pi.registerTool({
 			...bash,
