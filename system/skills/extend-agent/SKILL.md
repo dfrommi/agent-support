@@ -15,22 +15,15 @@ follow the relevant path.
 
 Create, update, or review a skill:
 
-1. **Choose the strategy** — read `../skill-patterns/SKILL.md` and pick the
-   patterns that match how the skill should steer the agent.
-2. **Write it** — follow the `writing-for-agents` skill for the craft: context
-   pointers, the two loads, progressive disclosure, completion criteria, leading
-   words, pruning.
-3. **Check it** — read `../review-skill/SKILL.md` and grade the result before
-   finishing.
-4. **Platform mechanics** — read `../pi-context/SKILL.md` and follow its pointer
-   to `docs/skills.md` for frontmatter, invocation, and locations.
+1. **Choose the strategy** — load the `skill-patterns` and pick the patterns that match how the skill should steer the agent.
+2. **Write it** — follow the `writing-for-agents` skill for the craft: context pointers, the two loads, progressive disclosure, completion criteria, leading words, pruning.
+3. **Check it** — load the `review-skill` skill and grade the result before finishing.
+4. **Platform mechanics** — load the `pi-context` skill and follow its pointer to Pi's skill documentation for frontmatter, invocation, and locations.
 
 ## If skills can't do it
 
-Extensions, themes, SDK integrations, custom tools, providers, keybindings,
-models, packages, environment variables:
+Extensions, themes, SDK integrations, custom tools, providers, keybindings, models, packages, environment variables:
 
-- Read `../pi-context/SKILL.md` — it resolves pi's on-disk `docs/` and maps each
-  topic to the right file.
+- Load the `pi-context` skill — it resolves pi's on-disk `docs/` and maps each topic to the right file.
 
 Skip a step only when its concern does not apply.
