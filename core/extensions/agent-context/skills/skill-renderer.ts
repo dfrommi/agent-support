@@ -27,7 +27,7 @@ export function renderAvailableSkills(skills: readonly Skill[]): string {
 }
 
 export function renderFullSkill(skill: Skill, document: SkillDocument): string {
-	const lines: string[] = [`<skill name="${skill.name}" location="${skill.filePath}">`, document.content];
+	const lines: string[] = [`<skill name="${skill.name}">`, document.content];
 
 	const resources: string[] = [`<skill_file>${escapeXml(skill.filePath)}</skill_file>`];
 	for (const directory of ["scripts", "references", "assets"] as const) {

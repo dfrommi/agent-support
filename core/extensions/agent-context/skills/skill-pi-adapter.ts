@@ -1,5 +1,5 @@
 import path from "node:path";
-import { keyHint, type ExtensionAPI, type Skill } from "@earendil-works/pi-coding-agent";
+import { keyHint, type ExtensionAPI, type Skill, type Theme } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
 import { SkillCatalog } from "./skill-catalog.ts";
@@ -87,11 +87,19 @@ function replaceSkillReferences(text: string, references: SkillReference[], name
 	let result = text;
 	for (const reference of [...references].sort((left, right) => right.start - left.start)) {
 		if (names.has(reference.name)) {
-			const replacement = `\`$${reference.name}\``;
+			const replacement = `\`${reference.name}\``;
 			result = result.slice(0, reference.start) + replacement + result.slice(reference.end);
 		}
 	}
 	return result;
+}
+
+function renderSkillLabel(skillName: string, theme: Theme): string {
+	return (
+		theme.fg("customMessageLabel", `${theme.bold("[skill]")} `) +
+		theme.fg("customMessageText", skillName) +
+		theme.fg("dim", ` (${keyHint("app.tools.expand", "to expand")})`)
+	);
 }
 
 async function formatSkill(skill: Skill): Promise<string> {
@@ -99,6 +107,13 @@ async function formatSkill(skill: Skill): Promise<string> {
 }
 
 export default function registerSkillPiAdapter(pi: ExtensionAPI) {
+	pi.registerMessageRenderer("skill", (message, { expanded }, theme) => {
+		const details = message.details as { name?: string } | undefined;
+		const label = renderSkillLabel(details?.name ?? "skill", theme);
+		if (!expanded) return new Text(label, 0, 0);
+		const content = typeof message.content === "string" ? message.content : message.content.map((part) => (part.type === "text" ? part.text : "[image]")).join("\n");
+		return new Text(`${label}\n${content}`, 0, 0);
+	});
 	pi.on("session_start", (_event, ctx) => {
 		ctx.ui.addAutocompleteProvider((current) => ({
 			triggerCharacters: ["$"],
@@ -140,8 +155,16 @@ export default function registerSkillPiAdapter(pi: ExtensionAPI) {
 		const userText = native
 			? native[2] ?? ""
 			: replaceSkillReferences(event.text, references, new Set(requested.map((skill) => skill.name)));
-		const text = userText ? `${blocks.join("\n\n")}\n\n${userText}` : blocks.join("\n\n");
-		return { action: "transform", text, ...(event.images ? { images: event.images } : {}) };
+		for (let index = 0; index < requested.length; index++) {
+			await pi.sendMessage({
+				customType: "skill",
+				content: blocks[index],
+				display: true,
+				details: { name: requested[index].name },
+			}, userText || index < requested.length - 1 ? undefined : { triggerTurn: true });
+		}
+		if (!userText) return { action: "handled" };
+		return { action: "transform", text: userText, ...(event.images ? { images: event.images } : {}) };
 	});
 
 	pi.registerTool({
@@ -152,11 +175,7 @@ export default function registerSkillPiAdapter(pi: ExtensionAPI) {
 		parameters: Type.Object({ name: Type.String({ description: "Exact skill name." }) }),
 		renderCall(args, theme) {
 			const skillName = typeof args.name === "string" ? args.name : "skill";
-			const text =
-				theme.fg("customMessageLabel", `${theme.bold("[skill]")} `) +
-				theme.fg("customMessageText", skillName) +
-				theme.fg("dim", ` (${keyHint("app.tools.expand", "to expand")})`);
-			return new Text(text, 0, 0);
+			return new Text(renderSkillLabel(skillName, theme), 0, 0);
 		},
 		renderResult(result, { expanded, isPartial }, _theme, _context) {
 			if (!expanded && !result.isError) return new Text("", 0, 0);
