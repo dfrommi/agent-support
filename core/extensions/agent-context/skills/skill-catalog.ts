@@ -1,27 +1,54 @@
-import type { Skill } from "@earendil-works/pi-coding-agent";
-import type { SkillModelInvocationOverride } from "./skill-overrides.ts";
-
-export type ManagedSkill = Skill & {
-	declaredDisableModelInvocation: boolean;
-	override?: SkillModelInvocationOverride;
-};
+import path from "node:path";
+import type { ExtensionAPI, Skill } from "@earendil-works/pi-coding-agent";
+import { loadSkillMetadata } from "./skill-loader.ts";
+import { SkillOverrideManager } from "./skill-override-manager.ts";
 
 /**
- * Immutable lookup of skills for one Pi command snapshot.
- * Pi remains responsible for discovering skills and exposing their commands.
+ * Session snapshot of all command-backed skills.
+ *
+ * Command operations use the complete snapshot. Model-invocable filtering is
+ * exposed separately so it cannot affect explicit skill invocation.
  */
 export class SkillCatalog {
-	private readonly skills: Map<string, ManagedSkill>;
+	private constructor(
+		private readonly skills: Map<string, Skill>,
+		private readonly overrides: SkillOverrideManager,
+	) {}
 
-	constructor(skills: readonly ManagedSkill[]) {
-		this.skills = new Map(skills.map((skill) => [skill.name, skill]));
+	static async createFromCommands(pi: ExtensionAPI, overrides: SkillOverrideManager): Promise<SkillCatalog> {
+		const commands = pi.getCommands().filter((command) => command.source === "skill" && command.name.startsWith("skill:"));
+		const skills = await Promise.all(
+			commands.map(async (command) => {
+				const name = command.name.slice("skill:".length);
+				const filePath = command.sourceInfo.path.endsWith(".md") ? command.sourceInfo.path : path.join(command.sourceInfo.path, "SKILL.md");
+				const skill: Skill = {
+					name,
+					description: command.description ?? "",
+					filePath,
+					baseDir: path.dirname(filePath),
+					sourceInfo: command.sourceInfo,
+					disableModelInvocation: false,
+				};
+				const metadata = await loadSkillMetadata(skill);
+				return {
+					...skill,
+					description: command.description ?? metadata.description ?? "",
+					disableModelInvocation: metadata["disable-model-invocation"] === true,
+				};
+			}),
+		);
+		return new SkillCatalog(new Map(skills.map((skill) => [skill.name, skill])), overrides);
 	}
 
-	list(): ManagedSkill[] {
+	list(): Skill[] {
 		return [...this.skills.values()];
 	}
 
-	get(name: string): ManagedSkill | undefined {
+	availableForModel(): Skill[] {
+		return this.list().filter((skill) => this.overrides.isModelInvocable(skill)).map((skill) => this.overrides.withEffectiveModelInvocation(skill));
+	}
+
+	get(name: string): Skill | undefined {
 		return this.skills.get(name);
 	}
 

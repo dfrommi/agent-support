@@ -10,9 +10,14 @@ export interface SkillDocument {
 	resourceFiles: string[];
 }
 
-export async function loadSkillDeclaration(skill: Skill): Promise<boolean> {
-	const { metadata } = await readMarkdown<{ "disable-model-invocation"?: unknown }>(skill.filePath);
-	return metadata["disable-model-invocation"] === true;
+export interface SkillMetadata extends Record<string, unknown> {
+	description?: string;
+	"disable-model-invocation"?: boolean;
+}
+
+export async function loadSkillMetadata(skill: Skill): Promise<SkillMetadata> {
+	const { metadata } = await readMarkdown<SkillMetadata>(skill.filePath);
+	return metadata;
 }
 
 async function listFiles(root: string): Promise<string[]> {
