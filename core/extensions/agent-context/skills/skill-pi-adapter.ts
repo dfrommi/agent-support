@@ -1,10 +1,11 @@
 import path from "node:path";
-import { keyHint, type ExtensionAPI, type Skill, type Theme } from "@earendil-works/pi-coding-agent";
-import { Text } from "@earendil-works/pi-tui";
+import { getSettingsListTheme, keyHint, type ExtensionAPI, type ExtensionCommandContext, type Skill, type Theme } from "@earendil-works/pi-coding-agent";
+import { SettingsList, Text } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
-import { SkillCatalog } from "./skill-catalog.ts";
-import { loadSkillDocument } from "./skill-loader.ts";
+import { SkillCatalog, type ManagedSkill } from "./skill-catalog.ts";
+import { loadSkillDeclaration, loadSkillDocument } from "./skill-loader.ts";
 import { renderFullSkill } from "./skill-renderer.ts";
+import { SkillOverrides, type SkillModelInvocationOverride } from "./skill-overrides.ts";
 
 interface SkillReference {
 	name: string;
@@ -65,22 +66,85 @@ function skillCompletionPrefix(textBeforeCursor: string): string | undefined {
 	return match ? match[1] ?? "" : undefined;
 }
 
-function skillCatalogFromPi(pi: ExtensionAPI): SkillCatalog {
-	const skills: Skill[] = [];
+async function skillCatalogFromPi(pi: ExtensionAPI, overrides: SkillOverrides): Promise<SkillCatalog> {
+	const skills: ManagedSkill[] = [];
 	for (const command of pi.getCommands()) {
 		if (command.source !== "skill" || !command.name.startsWith("skill:")) continue;
 		const name = command.name.slice("skill:".length);
 		const filePath = command.sourceInfo.path.endsWith(".md") ? command.sourceInfo.path : path.join(command.sourceInfo.path, "SKILL.md");
-		skills.push({
+		const skill: Skill = {
 			name,
 			description: command.description ?? "",
 			filePath,
 			baseDir: path.dirname(filePath),
 			sourceInfo: command.sourceInfo,
 			disableModelInvocation: false,
+		};
+		const declaredDisableModelInvocation = await loadSkillDeclaration(skill);
+		const override = overrides.get(name);
+		skills.push({
+			...skill,
+			declaredDisableModelInvocation,
+			override,
+			disableModelInvocation: override ? override === "disabled" : declaredDisableModelInvocation,
 		});
 	}
 	return new SkillCatalog(skills);
+}
+
+function nextOverride(skill: ManagedSkill): SkillModelInvocationOverride | undefined {
+	if (skill.override === undefined) return skill.declaredDisableModelInvocation ? "enabled" : "disabled";
+	if (skill.override === "enabled") return "disabled";
+	return undefined;
+}
+
+function renderSkillState(skill: ManagedSkill): string {
+	return `Declared default: ${skill.declaredDisableModelInvocation ? "Not model-invocable" : "Model-invocable"}`;
+}
+
+function renderSkillValue(skill: ManagedSkill, override: SkillModelInvocationOverride | undefined): string {
+	const modelInvocable = override ? override === "enabled" : !skill.declaredDisableModelInvocation;
+	return `${modelInvocable ? "✓" : "×"} ${override ? "manual" : "default"}`;
+}
+
+function skillOverrideFromValue(value: string): SkillModelInvocationOverride | undefined {
+	if (value.endsWith("manual") && value.startsWith("✓")) return "enabled";
+	if (value.endsWith("manual") && value.startsWith("×")) return "disabled";
+	return undefined;
+}
+
+async function showSkillManager(ctx: ExtensionCommandContext, pi: ExtensionAPI, overrides: SkillOverrides): Promise<void> {
+	if (!ctx.hasUI) {
+		ctx.ui.notify("/skills requires the interactive TUI.", "warning");
+		return;
+	}
+
+	const catalog = await skillCatalogFromPi(pi, overrides);
+	const skills = catalog.list().sort((left, right) => left.name.localeCompare(right.name));
+	await ctx.ui.custom((_tui, _theme, _keybindings, done) => {
+		const items = skills.map((skill) => ({
+			id: skill.name,
+			label: skill.name,
+			description: renderSkillState(skill),
+			currentValue: renderSkillValue(skill, skill.override),
+			values: [
+				renderSkillValue(skill, undefined),
+				renderSkillValue(skill, "enabled"),
+				renderSkillValue(skill, "disabled"),
+			],
+		}));
+		const list = new SettingsList(items, 10, getSettingsListTheme(), async (name, value) => {
+			const skill = catalog.get(name);
+			if (!skill) return;
+			const override = skillOverrideFromValue(value);
+			skill.override = override;
+			skill.disableModelInvocation = override ? override === "disabled" : skill.declaredDisableModelInvocation;
+			overrides.set(name, override);
+			await overrides.save();
+			list.updateValue(name, renderSkillValue(skill, override));
+		}, () => done(undefined));
+		return list;
+	}, { overlay: true, overlayOptions: { anchor: "left-center", margin: { left: 1, right: 1 } } });
 }
 
 function replaceSkillReferences(text: string, references: SkillReference[], names: Set<string>): string {
@@ -114,6 +178,11 @@ export default function registerSkillPiAdapter(pi: ExtensionAPI) {
 		const content = typeof message.content === "string" ? message.content : message.content.map((part) => (part.type === "text" ? part.text : "[image]")).join("\n");
 		return new Text(`${label}\n${content}`, 0, 0);
 	});
+
+	const overridesPromise = SkillOverrides.load();
+	let overrides: SkillOverrides | undefined;
+	const getOverrides = async () => (overrides ??= await overridesPromise);
+
 	pi.on("session_start", (_event, ctx) => {
 		ctx.ui.addAutocompleteProvider((current) => ({
 			triggerCharacters: ["$"],
@@ -121,7 +190,7 @@ export default function registerSkillPiAdapter(pi: ExtensionAPI) {
 				const beforeCursor = (lines[cursorLine] ?? "").slice(0, cursorCol);
 				const partial = skillCompletionPrefix(beforeCursor);
 				if (partial === undefined || options.signal.aborted) return current.getSuggestions(lines, cursorLine, cursorCol, options);
-				const catalog = skillCatalogFromPi(pi);
+				const catalog = await skillCatalogFromPi(pi, await getOverrides());
 				const items = catalog
 					.list()
 					.filter((skill) => skill.name.includes(partial))
@@ -142,7 +211,7 @@ export default function registerSkillPiAdapter(pi: ExtensionAPI) {
 		if (event.source === "extension") return { action: "continue" };
 		const native = /^\/skill:([^\s]+)(?:\s+([\s\S]*))?$/.exec(event.text);
 		if (!native && !event.text.includes("$")) return { action: "continue" };
-		const catalog = skillCatalogFromPi(pi);
+		const catalog = await skillCatalogFromPi(pi, await getOverrides());
 		const references = native
 			? [{ name: native[1], start: 0, end: native[1].length + 7 }]
 			: parseSkillReferences(event.text, catalog.names());
@@ -167,6 +236,11 @@ export default function registerSkillPiAdapter(pi: ExtensionAPI) {
 		return { action: "transform", text: userText, ...(event.images ? { images: event.images } : {}) };
 	});
 
+	pi.registerCommand("skills", {
+		description: "Show and override skill model-invocation settings",
+		handler: async (_args, ctx) => showSkillManager(ctx, pi, await getOverrides()),
+	});
+
 	pi.registerTool({
 		name: "load_skill",
 		label: "Load Skill",
@@ -184,7 +258,7 @@ export default function registerSkillPiAdapter(pi: ExtensionAPI) {
 			return new Text(text, 0, 0);
 		},
 		execute: async (_toolCallId, params) => {
-			const catalog = skillCatalogFromPi(pi);
+			const catalog = await skillCatalogFromPi(pi, await getOverrides());
 			const skill = catalog.get(params.name);
 			if (!skill) return { content: [{ type: "text", text: `Error: skill not found: ${params.name}` }], details: {}, isError: true };
 			try {

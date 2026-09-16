@@ -10,6 +10,11 @@ export interface SkillDocument {
 	resourceFiles: string[];
 }
 
+export async function loadSkillDeclaration(skill: Skill): Promise<boolean> {
+	const { metadata } = await readMarkdown<{ "disable-model-invocation"?: unknown }>(skill.filePath);
+	return metadata["disable-model-invocation"] === true;
+}
+
 async function listFiles(root: string): Promise<string[]> {
 	const files: string[] = [];
 
