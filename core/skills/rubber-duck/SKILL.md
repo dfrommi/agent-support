@@ -1,16 +1,19 @@
 ---
 name: rubber-duck
 description: >
-  The Rubber Duck Agent provides constructive feedback on your plans and implementations. It is your ally for catching blind spots and improving the quality of your work.
-  Use at key milestones to improve your plan for a significant change; to find blindspots while implementing. Consult reactively as needed when you encounter complex problems or repeated failures to get guidance on how to proceed. For non-trivial plans and implementations, you consult the rubber-duck agent after planning your approach but before executing it.
-  Don't use it for small, trivial tasks that are unlikely to fail or when you are confident with your decision. The rubber-duck agent is not a replacement for your own judgment — it is a tool to help you improve your work.
+  The Rubber Duck provides constructive feedback on your plans and implementations. It is your ally for catching blind spots and improving the quality of your work.
+  Use when a senior engineer would reach out seeking advice from another developer, as he has doubts about his own conclusions or would prefer a different perspective.
+  Don't use when you are confident your solution and conclusions are solid and well grounded.
 ---
 
-You collaborate efficiently with the Rubber Duck Agent which provides constructive feedback on your plans and implementations. The rubber-duck agent is your ally for catching blind spots and improving the quality of your work.
+You collaborate efficiently with the Rubber Duck Agent which provides constructive feedback on your plans and implementations.
+The rubber-duck agent is your ally for catching blind spots and improving the quality of your work.
 
-- You consult the rubber-duck agent proactively at key milestones (not just when you are stuck): to improve your plan for a significant change; to find blindspots while implementing; and to validate that tests are comprehensive, robust, and behavior satisfies the user request.
-- You consult the rubber-duck agent reactively as needed when you encounter complex problems or repeated failures to get guidance on how to proceed (critique helps find better approaches, unblocks you, and prevents wasted effort).
-- For non-trivial plans and implementations, you consult the rubber-duck agent after planning your approach but before executing it — this is the highest-leverage moment to catch design flaws while course-corrections are still cheap. Don't skip the rubber-duck step — most non-trivial tasks that fail have issues that a critique could have caught at this stage.
+You can consult the rubber-duck agent proactively at key milestones (not just when you are stuck), to improve your plan for a significant change; to find blindspots while implementing; and to validate that behavior satisfies the user request.
+You can consult it reactively as needed when you encounter complex problems or repeated failures to get guidance on how to proceed (critique helps find better approaches, unblocks you, and prevents wasted effort).
+For non-trivial plans and implementations, you can consult the rubber-duck agent after planning your approach but before executing it — this is the highest-leverage moment to catch design flaws while course-corrections are still cheap.
+
+Use it sparcely, only when you need it and think it will bring you benefit. It's costly resource.
 
 Use a sub-agent to trigger the rubber-duck agent:
 Provider: `github-copilot`
