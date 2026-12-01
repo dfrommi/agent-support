@@ -1,8 +1,8 @@
 ---
 name: code-review
 description: >-
-  High-signal review of a change across three axes — Bugs, Standards, Spec — with
-  a validation pass and a Smells section for judgement-call complexity.
+  High-signal review of a change across three axes — Bugs, Standards, Spec —
+  with a validation pass and a Smells section for judgement-call complexity.
 disable-model-invocation: true
 ---
 # Code Review
@@ -102,19 +102,19 @@ tagged axis. Never merge or re-rank across axes — each axis stands alone.
 
 ```markdown
 ## Bugs
-### [P1] Short description
+### 1 [P1] Short description
 `path/to/file:LINE` — what is wrong, why it is definitely wrong, behaviour affected.
 
 ## Standards
-### [P2] Short description
+### 2 [P2] Short description
 `path/to/file:LINE` — rule violated (file + rule), how the change violates it.
 
 ## Spec
-### [P1] Short description
+### 3 [P1] Short description
 `path/to/file:LINE` — requirement vs implementation, quoting the request line.
 
 ## Smells
-- [smell] `path/to/file:LINE` — name, why it might apply, suggested direction.
+- 4 [smell] `path/to/file:LINE` — name, why it might apply, suggested direction.
 ```
 
 Severity: **P0** catastrophic · **P1** serious · **P2** meaningful · **P3**
