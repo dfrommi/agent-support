@@ -44,5 +44,5 @@ export async function showSkillManager(ctx: ExtensionCommandContext, catalog: Sk
 			list.updateValue(name, renderValue(skill, override));
 		}, () => done(undefined), { enableSearch: true });
 		return list;
-	}, { overlay: true, overlayOptions: { anchor: "left-center", margin: { left: 1, right: 1 } } });
+	}, { overlay: true, overlayOptions: { anchor: "bottom-left", margin: { left: 1, right: 1 } } });
 }

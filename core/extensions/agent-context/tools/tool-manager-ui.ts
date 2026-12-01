@@ -40,7 +40,7 @@ export async function showToolManager(ctx: ExtensionCommandContext, catalog: Too
 			list.updateValue(name, renderCurrentValue(name, catalog));
 		}, () => done(undefined), { enableSearch: true });
 		return list;
-	}, { overlay: true, overlayOptions: { anchor: "left-center", margin: { left: 1, right: 1 } } });
+	}, { overlay: true, overlayOptions: { anchor: "bottom-left", margin: { left: 1, right: 1 } } });
 }
 
 export default function registerToolManager(pi: ExtensionAPI, getToolCatalog: () => ToolCatalog): void {
