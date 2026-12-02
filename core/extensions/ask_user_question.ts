@@ -9,8 +9,6 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import {
     Editor,
     type EditorTheme,
-    Key,
-    matchesKey,
     Text,
     visibleWidth,
     wrapTextWithAnsi,
@@ -120,11 +118,8 @@ export default function ask_user_question(pi: ExtensionAPI) {
             }
             const totalTabs = questions.length + 1; // questions + Submit
 
-            pi.events.emit("herdr:blocked", { active: true, label: "Waiting for user response" });
-
             let result: QuestionnaireResult;
-            try {
-                result = await ctx.ui.custom<QuestionnaireResult>((tui, theme, _kb, done) => {
+            result = await ctx.ui.custom<QuestionnaireResult>((tui, theme, keybindings, done) => {
                 // State
                 let currentTab = 0;
                 let optionIndex = 0;
@@ -204,7 +199,7 @@ export default function ask_user_question(pi: ExtensionAPI) {
                 function handleInput(data: string) {
                     // Input mode: route to editor
                     if (inputMode) {
-                        if (matchesKey(data, Key.escape)) {
+                        if (keybindings.matches(data, "tui.select.cancel")) {
                             inputMode = false;
                             inputQuestionId = null;
                             editor.setText("");
@@ -221,13 +216,13 @@ export default function ask_user_question(pi: ExtensionAPI) {
 
                     // Tab navigation (multi-question only)
                     if (isMulti) {
-                        if (matchesKey(data, Key.tab) || matchesKey(data, Key.right)) {
+                        if (keybindings.matches(data, "tui.input.tab") || keybindings.matches(data, "tui.editor.cursorRight")) {
                             currentTab = (currentTab + 1) % totalTabs;
                             optionIndex = 0;
                             refresh();
                             return;
                         }
-                        if (matchesKey(data, Key.shift("tab")) || matchesKey(data, Key.left)) {
+                        if (keybindings.matches(data, "app.thinking.cycle") || keybindings.matches(data, "tui.editor.cursorLeft")) {
                             currentTab = (currentTab - 1 + totalTabs) % totalTabs;
                             optionIndex = 0;
                             refresh();
@@ -237,28 +232,28 @@ export default function ask_user_question(pi: ExtensionAPI) {
 
                     // Submit tab
                     if (currentTab === questions.length) {
-                        if (matchesKey(data, Key.enter) && allAnswered()) {
+                        if (keybindings.matches(data, "tui.select.confirm") && allAnswered()) {
                             submit(false);
-                        } else if (matchesKey(data, Key.escape)) {
+                        } else if (keybindings.matches(data, "tui.select.cancel")) {
                             submit(true);
                         }
                         return;
                     }
 
                     // Option navigation
-                    if (matchesKey(data, Key.up)) {
+                    if (keybindings.matches(data, "tui.select.up") || keybindings.matches(data, "tui.editor.cursorUp")) {
                         optionIndex = Math.max(0, optionIndex - 1);
                         refresh();
                         return;
                     }
-                    if (matchesKey(data, Key.down)) {
+                    if (keybindings.matches(data, "tui.select.down") || keybindings.matches(data, "tui.editor.cursorDown")) {
                         optionIndex = Math.min(opts.length - 1, optionIndex + 1);
                         refresh();
                         return;
                     }
 
                     // Select option
-                    if (matchesKey(data, Key.enter) && q) {
+                    if (keybindings.matches(data, "tui.select.confirm") && q) {
                         const opt = opts[optionIndex];
                         if (opt.isOther) {
                             inputMode = true;
@@ -273,7 +268,7 @@ export default function ask_user_question(pi: ExtensionAPI) {
                     }
 
                     // Cancel
-                    if (matchesKey(data, Key.escape)) {
+                    if (keybindings.matches(data, "tui.select.cancel")) {
                         submit(true);
                     }
                 }
@@ -408,10 +403,12 @@ export default function ask_user_question(pi: ExtensionAPI) {
                     },
                     handleInput,
                 };
-                });
-            } finally {
-                pi.events.emit("herdr:blocked", { active: false });
-            }
+            }, {
+                blocked: {
+                    kind: "question",
+                    message: "Waiting for user response",
+                },
+            });
 
             if (result.cancelled) {
                 return {
