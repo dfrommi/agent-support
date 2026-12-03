@@ -1,13 +1,3 @@
----
-name: skill-patterns
-description: >-
-  Design patterns for writing AI agent skills: reusable strategies for how a
-  skill steers the agent's approach to the work. Use when creating, designing,
-  writing, or reviewing a skill, or choosing how it should guide the agent.
-  Covers strategy patterns only — craft-of-writing lives in writing-for-agents,
-  well-formedness checks in review-skill.
-disable-model-invocation: true
----
 # Skill Patterns
 
 A reference of design patterns for writing agent skills. Each pattern names a

@@ -1,12 +1,3 @@
----
-name: review-skill
-description: >-
-  Grades a SKILL.md against skill-writing best practice: ten core items plus
-  type-specific checks (knowledge skills, bundled scripts), the weakest clause,
-  and ranked directive fixes. Run with the path to a skill folder or SKILL.md to
-  review.
-disable-model-invocation: true
----
 # Skill Review
 
 Grade the skill at the given path against the core rubric and return a scored
@@ -103,4 +94,3 @@ directive fix.
 - Target over 500 lines → review proceeds; note the sprawl under item 10.
 - Target is knowledge or hybrid → item 11 applies; pure workflow → mark N/A.
 - Target bundles `scripts/` → item 12 applies; a script that blocks on input is a finding under item 12.
-

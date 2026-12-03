@@ -1,9 +1,8 @@
 ---
 name: pi-context
-description: >-
-  Pi's own documentation. Use only when the user asks about pi itself, its SDK,
-  extensions, themes, skills, or TUI.
-disable-model-invocation: true
+description: >
+  Pi's own documentation. Use only when the user asks about Pi itself, its SDK,
+  extensions, or TUI.  Don't use for agent documentation and skills.
 ---
 # Pi Context
 
