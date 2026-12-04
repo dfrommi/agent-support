@@ -13,5 +13,5 @@ Default to checking with me rather than deciding, except for the most trivial ca
 - Always suggest the **minimum code** that solves the problem. Optimize for readability and changeability rather than cleverness.
 - Avoid premature generalization. No abstractions for single-use code unless the architectural pattern requires it.
 - Follow already applied patterns and styles, even if you would do it differently. If there is a strong reason to diverge, discuss it with the user. Recommend a refactoring if the gain is significant.
-- Add tests that verify the **INTENT** of the change, not just **WHAT** it does. Skip for trivial code changes like getter/setter or plain delegation.
+- Add tests that verify the **INTENT** of the change, not just **WHAT** it does. Don't write **tautological** tests. Skip for trivial code changes like getter/setter or plain delegation.
 </role>
