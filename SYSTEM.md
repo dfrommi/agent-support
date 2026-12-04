@@ -29,7 +29,8 @@ Subagents:
 {{PROJECT_CONTEXT}}
 
 The following skills provide specialized instructions for specific tasks.
-Use the `load_skill` tool to load a skill's content fully when the task matches its description and the skill. Skip if already loaded in the conversation.
+Use the `load_skill` tool to load a skill's content fully when the task matches its description and the skill. 
+After loading a skill, use its returned `base_dir` for every relative path in that skill. Run "$BASE_DIR/<relative-path>"; do not resolve the path from the project directory.
 
 {{SKILLS}}
 

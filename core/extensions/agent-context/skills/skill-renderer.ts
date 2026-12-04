@@ -17,9 +17,8 @@ export function renderAvailableSkills(skills: readonly Skill[]): string {
 
 	const lines = ["<available_skills>"];
 	for (const skill of visibleSkills) {
-		lines.push("  <skill>");
-		lines.push(`    <name>${escapeXml(skill.name)}</name>`);
-		lines.push(`    <description>${escapeXml(skill.description)}</description>`);
+		lines.push(`  <skill name="${skill.name}">`);
+		lines.push(`    ${escapeXml(skill.description)}`);
 		lines.push("  </skill>");
 	}
 	lines.push("</available_skills>");
@@ -27,7 +26,7 @@ export function renderAvailableSkills(skills: readonly Skill[]): string {
 }
 
 export function renderFullSkill(skill: Skill, document: SkillDocument): string {
-	const lines: string[] = [`<skill name="${skill.name}">`, document.content];
+	const lines: string[] = [`<skill name="${skill.name}" base_dir="${skill.baseDir}">`, document.content];
 
 	const resources: string[] = [`<skill_file>${escapeXml(skill.filePath)}</skill_file>`];
 	for (const directory of ["scripts", "references", "assets"] as const) {
@@ -38,7 +37,7 @@ export function renderFullSkill(skill: Skill, document: SkillDocument): string {
 		}
 	}
 
-	lines.push("", `<skill_resources>`, ...resources, "</skill_resources>");
+	//lines.push("", `<skill_resources>`, ...resources, "</skill_resources>");
 	lines.push("</skill>");
 	return lines.join("\n");
 }

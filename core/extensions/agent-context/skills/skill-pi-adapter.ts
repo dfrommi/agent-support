@@ -21,6 +21,23 @@ async function formatSkill(skill: Skill): Promise<string> {
 }
 
 export default function registerSkillPiAdapter(pi: ExtensionAPI, getSkillCatalog: () => SkillCatalog, overrides: SkillOverrideManager) {
+	const loadedSkills = new Map<string, Promise<string>>();
+	async function loadSkill(skill: Skill): Promise<string> {
+		const existing = loadedSkills.get(skill.name);
+		if (existing) {
+			await existing;
+			return `Skill already loaded in this session: ${skill.name}.`;
+		}
+
+		const loading = formatSkill(skill);
+		loadedSkills.set(skill.name, loading);
+		try {
+			return await loading;
+		} catch (error) {
+			if (loadedSkills.get(skill.name) === loading) loadedSkills.delete(skill.name);
+			throw error;
+		}
+	}
 	pi.registerMessageRenderer("skill", (message, { expanded }, theme) => {
 		const details = message.details as { name?: string } | undefined;
 		const label = renderSkillLabel(details?.name ?? "skill", theme);
@@ -30,6 +47,7 @@ export default function registerSkillPiAdapter(pi: ExtensionAPI, getSkillCatalog
 	});
 
 	pi.on("session_start", (_event, ctx) => {
+		loadedSkills.clear();
 		ctx.ui.addAutocompleteProvider((current) => ({
 			triggerCharacters: ["$"],
 			async getSuggestions(lines, cursorLine, cursorCol, options) {
@@ -47,7 +65,7 @@ export default function registerSkillPiAdapter(pi: ExtensionAPI, getSkillCatalog
 		const input = parseSkillInput(event.text, getSkillCatalog());
 		if (!input) return { action: "continue" };
 
-		const blocks = await Promise.all(input.requested.map(formatSkill));
+		const blocks = await Promise.all(input.requested.map(loadSkill));
 		for (let index = 0; index < input.requested.length; index++) {
 			await pi.sendMessage({
 				customType: "skill",
@@ -85,7 +103,7 @@ export default function registerSkillPiAdapter(pi: ExtensionAPI, getSkillCatalog
 			const skill = getSkillCatalog().get(params.name);
 			if (!skill) return { content: [{ type: "text", text: `Error: skill not found: ${params.name}` }], details: {}, isError: true };
 			try {
-				return { content: [{ type: "text", text: await formatSkill(skill) }], details: {} };
+				return { content: [{ type: "text", text: await loadSkill(skill) }], details: {} };
 			} catch (error) {
 				return {
 					content: [{ type: "text", text: `Error loading skill ${skill.name}: ${error instanceof Error ? error.message : String(error)}` }],
