@@ -21,8 +21,8 @@ Do not transcribe audio files for this skill. If no suitable YouTube subtitles e
 
 ## Available scripts
 
-- `./scripts/podcast.py` — Apple Podcasts URL or episode id -> markdown transcript from cached TTML
-- `./scripts/youtube.py` — YouTube URL -> markdown transcript from the best subtitle candidate
+- `scripts/podcast.py` — Apple Podcasts URL or episode id -> markdown transcript from cached TTML
+- `scripts/youtube.py` — YouTube URL -> markdown transcript from the best subtitle candidate
 
 ## Prerequisites
 

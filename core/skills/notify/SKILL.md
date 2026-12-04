@@ -1,9 +1,9 @@
 ---
 name: notify
 description: >-
-  Send desktop or push notifications to the user.
-  Use when the user wants to get notified alerted or asks to "notify me", "send a notification",
-  "send a desktop alert", or "send a push notification".
+  Send desktop or push notifications to the user. Use when the user wants to get
+  notified alerted or asks to "notify me", "send a notification", "send a
+  desktop alert", or "send a push notification".
 ---
 # Notify
 
@@ -26,8 +26,8 @@ Use this skill when the task includes any of these intents:
 
 ## Available scripts
 
-- `./scripts/desktop.sh` — shows a local macOS notification with `terminal-notifier`
-- `./scripts/push.sh` — sends a Pushover notification with `curl`
+- `scripts/desktop.sh` — shows a local macOS notification with `terminal-notifier`
+- `scripts/push.sh` — sends a Pushover notification with `curl`
 
 ## Arguments
 
