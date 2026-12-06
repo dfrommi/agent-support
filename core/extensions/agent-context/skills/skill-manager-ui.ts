@@ -1,48 +1,33 @@
-import { getSettingsListTheme, type ExtensionCommandContext, type Skill } from "@earendil-works/pi-coding-agent";
+import { getSettingsListTheme, type ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import { SettingsList } from "@earendil-works/pi-tui";
 import { SkillCatalog } from "./skill-catalog.ts";
-import { SkillOverrideManager, type SkillModelInvocationOverride } from "./skill-override-manager.ts";
 
-function renderValue(skill: Skill, override: SkillModelInvocationOverride | undefined): string {
-	const effectiveModelInvocable = override ? override === "enabled" : !skill.disableModelInvocation;
-	return `${effectiveModelInvocable ? "✓" : "×"} ${override ? "manual" : "default"}`;
-}
-
-function renderDescription(skill: Skill): string {
-	return `Declared default: ${skill.disableModelInvocation ? "Not model-invocable" : "Model-invocable"}`;
-}
-
-function parseOverride(value: string): SkillModelInvocationOverride | undefined {
-	if (!value.endsWith("manual")) return undefined;
-	return value.startsWith("✓") ? "enabled" : "disabled";
-}
-
-export async function showSkillManager(ctx: ExtensionCommandContext, catalog: SkillCatalog, manager: SkillOverrideManager): Promise<void> {
+export async function showSkillManager(ctx: ExtensionCommandContext, catalog: SkillCatalog): Promise<void> {
 	if (!ctx.hasUI) {
 		ctx.ui.notify("/skills requires the interactive TUI.", "warning");
 		return;
 	}
 
 	const skills = catalog.list().sort((left, right) => left.name.localeCompare(right.name));
-	await ctx.ui.custom((_tui, _theme, _keybindings, done) => {
-		const items = skills.map((skill) => ({
-			id: skill.name,
-			label: skill.name,
-			description: renderDescription(skill),
-			currentValue: renderValue(skill, manager.getOverride(skill.name)),
-			values: [
-				renderValue(skill, undefined),
-				renderValue(skill, "enabled"),
-				renderValue(skill, "disabled"),
-			],
-		}));
-		const list = new SettingsList(items, 10, getSettingsListTheme(), async (name, value) => {
-			const skill = catalog.get(name);
-			if (!skill) return;
-			const override = parseOverride(value);
-			await manager.setOverride(name, override);
-			list.updateValue(name, renderValue(skill, override));
-		}, () => done(undefined), { enableSearch: true });
+	await ctx.ui.custom((_tui, _theme, keybindings, done) => {
+		const theme = getSettingsListTheme();
+		const items = skills.map((skill) => {
+			const status = catalog.getModelInvocationStatus(skill);
+			return {
+				id: skill.name,
+				label: skill.name,
+				currentValue: status.modelInvocable ? "Model-invocable" : "Not model-invocable",
+				description: status.reasons.length
+					? status.reasons.join("; ")
+					: "Allowed by SKILL.md metadata and the hard-coded skill list",
+			};
+		});
+		const listTheme = {
+			...theme,
+			hint: (_text: string) => theme.hint(`  Type to search · ${keybindings.getKeys("tui.select.cancel").join("/")} to close`),
+		};
+		// No item has values or a submenu, so the list cannot change settings.
+		const list = new SettingsList(items, 10, listTheme, () => {}, () => done(undefined), { enableSearch: true });
 		return list;
 	}, { overlay: true, overlayOptions: { anchor: "bottom-left", margin: { left: 1, right: 1 } } });
 }

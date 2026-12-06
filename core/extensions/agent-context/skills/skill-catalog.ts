@@ -1,7 +1,7 @@
 import path from "node:path";
 import type { ExtensionAPI, Skill } from "@earendil-works/pi-coding-agent";
+import { getSkillModelInvocationStatus } from "../availability-policy.ts";
 import { loadSkillMetadata } from "./skill-loader.ts";
-import { SkillOverrideManager } from "./skill-override-manager.ts";
 
 /**
  * Session snapshot of all command-backed skills.
@@ -10,12 +10,9 @@ import { SkillOverrideManager } from "./skill-override-manager.ts";
  * exposed separately so it cannot affect explicit skill invocation.
  */
 export class SkillCatalog {
-	private constructor(
-		private readonly skills: Map<string, Skill>,
-		private readonly overrides: SkillOverrideManager,
-	) {}
+	private constructor(private readonly skills: Map<string, Skill>) {}
 
-	static async createFromCommands(pi: ExtensionAPI, overrides: SkillOverrideManager): Promise<SkillCatalog> {
+	static async createFromCommands(pi: ExtensionAPI): Promise<SkillCatalog> {
 		const commands = pi.getCommands().filter((command) => command.source === "skill" && command.name.startsWith("skill:"));
 		const skills = await Promise.all(
 			commands.map(async (command) => {
@@ -37,7 +34,7 @@ export class SkillCatalog {
 				};
 			}),
 		);
-		return new SkillCatalog(new Map(skills.map((skill) => [skill.name, skill])), overrides);
+		return new SkillCatalog(new Map(skills.map((skill) => [skill.name, skill])));
 	}
 
 	list(): Skill[] {
@@ -45,7 +42,11 @@ export class SkillCatalog {
 	}
 
 	availableForModel(): Skill[] {
-		return this.list().filter((skill) => this.overrides.isModelInvocable(skill)).map((skill) => this.overrides.withEffectiveModelInvocation(skill));
+		return this.list().filter((skill) => this.getModelInvocationStatus(skill).modelInvocable);
+	}
+
+	getModelInvocationStatus(skill: Skill) {
+		return getSkillModelInvocationStatus(skill.name, skill.disableModelInvocation);
 	}
 
 	get(name: string): Skill | undefined {

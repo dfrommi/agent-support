@@ -5,7 +5,7 @@ import { SkillCatalog } from "./skill-catalog.ts";
 import { getSkillCompletions, parseSkillInput } from "./skill-input.ts";
 import { loadSkillDocument } from "./skill-loader.ts";
 import { showSkillManager } from "./skill-manager-ui.ts";
-import { SkillOverrideManager } from "./skill-override-manager.ts";
+
 import { getLoadedSkillNames } from "./skill-load-state.ts";
 import { renderFullSkill } from "./skill-renderer.ts";
 
@@ -21,7 +21,7 @@ async function formatSkill(skill: Skill): Promise<string> {
 	return renderFullSkill(skill, await loadSkillDocument(skill));
 }
 
-export default function registerSkillPiAdapter(pi: ExtensionAPI, getSkillCatalog: () => SkillCatalog, overrides: SkillOverrideManager) {
+export default function registerSkillPiAdapter(pi: ExtensionAPI, getSkillCatalog: () => SkillCatalog) {
 	const loadedSkills = new Map<string, Promise<string>>();
 	function restoreLoadedSkills(ctx: ExtensionContext): void {
 		loadedSkills.clear();
@@ -84,8 +84,8 @@ export default function registerSkillPiAdapter(pi: ExtensionAPI, getSkillCatalog
 	});
 
 	pi.registerCommand("skills", {
-		description: "Show and override skill model-invocation settings",
-		handler: async (_args, ctx) => showSkillManager(ctx, getSkillCatalog(), overrides),
+		description: "Show skill model-invocation status",
+		handler: async (_args, ctx) => showSkillManager(ctx, getSkillCatalog()),
 	});
 
 	pi.registerTool({

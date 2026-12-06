@@ -1,5 +1,5 @@
 import type { BuildSystemPromptOptions, ExtensionAPI, ToolInfo } from "@earendil-works/pi-coding-agent";
-import { ToolOverrideManager, type ToolModelInvocationOverride } from "./tool-override-manager.ts";
+import { DISABLED_TOOLS, filterDisabledTools } from "../availability-policy.ts";
 
 const DEFAULT_TOOLS = ["read", "bash", "edit", "write"];
 const BASH_FILE_OPS_GUIDELINE = "Use bash for file operations like ls, rg, fd";
@@ -9,27 +9,29 @@ export interface ToolDescriptor {
 	snippet: string;
 }
 
+export interface ToolAvailability {
+	enabled: boolean;
+	reasons: string[];
+}
+
 /**
- * Session snapshot of Pi's configured tools.
- *
- * The catalog is the single source of truth for tool discovery, configured
- * overrides, active-tool application, and prompt rendering.
+ * Session snapshot of Pi's configured tools and the extension's hard-coded policy.
  */
 export class ToolCatalog {
 	private constructor(
 		private readonly pi: ExtensionAPI,
-		private readonly overrides: ToolOverrideManager,
 		private readonly tools: Map<string, ToolInfo>,
-		private readonly defaultActiveTools: ReadonlySet<string>,
+		private readonly disabledNames: ReadonlySet<string>,
 	) {}
 
-	static createFromPi(pi: ExtensionAPI, overrides: ToolOverrideManager): ToolCatalog {
-		return new ToolCatalog(
+	static createFromPi(pi: ExtensionAPI): ToolCatalog {
+		const catalog = new ToolCatalog(
 			pi,
-			overrides,
 			new Map(pi.getAllTools().map((tool) => [tool.name, tool])),
-			new Set(pi.getActiveTools()),
+			new Set(DISABLED_TOOLS),
 		);
+		catalog.enforcePolicy();
+		return catalog;
 	}
 
 	getAllTools(): ToolInfo[] {
@@ -41,34 +43,35 @@ export class ToolCatalog {
 	}
 
 	enabledNames(): string[] {
-		const disabled = this.overrides.disabledNames();
-		return this.pi.getActiveTools().filter((name) => !disabled.has(name));
+		return filterDisabledTools(this.pi.getActiveTools(), this.disabledNames);
 	}
 
 	isEnabled(name: string): boolean {
 		return this.enabledNames().includes(name);
 	}
 
-	isDefaultEnabled(name: string): boolean {
-		return this.defaultActiveTools.has(name);
+	getAvailability(name: string): ToolAvailability {
+		const inActiveToolSet = this.pi.getActiveTools().includes(name);
+		const reasons: string[] = [];
+		if (this.disabledNames.has(name)) reasons.push("Disabled by the hard-coded tool list");
+		if (inActiveToolSet) reasons.push("Active in Pi's tool set");
+		else reasons.push("Not active in Pi's tool set");
+		return { enabled: inActiveToolSet && !this.disabledNames.has(name), reasons };
 	}
 
-	getOverride(name: string): ToolModelInvocationOverride | undefined {
-		return this.overrides.getOverride(name);
+	/** Keep hard-coded restrictions in effect if another extension changes the active set. */
+	enforcePolicy(): void {
+		const activeTools = this.pi.getActiveTools();
+		const filtered = filterDisabledTools(activeTools, this.disabledNames);
+		if (filtered.length !== activeTools.length) this.pi.setActiveTools(filtered);
 	}
 
-	async setOverride(name: string, override: ToolModelInvocationOverride | undefined): Promise<void> {
-		await this.overrides.setOverride(name, override);
-		this.applyToPi();
-	}
-
-	applyToPi(): void {
-		const disabled = this.overrides.disabledNames();
-		this.pi.setActiveTools(this.pi.getActiveTools().filter((name) => !disabled.has(name)));
+	filterDisabledNames(names: readonly string[]): string[] {
+		return filterDisabledTools(names, this.disabledNames);
 	}
 
 	activeNames(options: BuildSystemPromptOptions): string[] {
-		return options.selectedTools ?? DEFAULT_TOOLS;
+		return this.filterDisabledNames(options.selectedTools ?? DEFAULT_TOOLS);
 	}
 
 	has(name: string, options: BuildSystemPromptOptions): boolean {

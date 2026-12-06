@@ -13,10 +13,12 @@ export default function registerSystemPrompt(
 ) {
 	pi.on("before_agent_start", async (event) => {
 		const options = event.systemPromptOptions;
+		const tools = getToolCatalog();
+		tools.enforcePolicy();
+		if (options.selectedTools) options.selectedTools = tools.filterDisabledNames(options.selectedTools);
 		if (!options.customPrompt) return undefined;
 
 		const skills = getSkillCatalog();
-		const tools = getToolCatalog();
 		return {
 			systemPrompt: renderSystemPrompt(options.customPrompt, {
 				tools: renderAvailableTools(tools, options),
