@@ -1,4 +1,4 @@
-import { keyHint, type ExtensionAPI, type InputEventResult, type Skill, type Theme } from "@earendil-works/pi-coding-agent";
+import { keyHint, type ExtensionAPI, type ExtensionContext, type InputEventResult, type Skill, type Theme } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
 import { SkillCatalog } from "./skill-catalog.ts";
@@ -6,6 +6,7 @@ import { getSkillCompletions, parseSkillInput } from "./skill-input.ts";
 import { loadSkillDocument } from "./skill-loader.ts";
 import { showSkillManager } from "./skill-manager-ui.ts";
 import { SkillOverrideManager } from "./skill-override-manager.ts";
+import { getLoadedSkillNames } from "./skill-load-state.ts";
 import { renderFullSkill } from "./skill-renderer.ts";
 
 function renderSkillLabel(skillName: string, theme: Theme): string {
@@ -22,6 +23,10 @@ async function formatSkill(skill: Skill): Promise<string> {
 
 export default function registerSkillPiAdapter(pi: ExtensionAPI, getSkillCatalog: () => SkillCatalog, overrides: SkillOverrideManager) {
 	const loadedSkills = new Map<string, Promise<string>>();
+	function restoreLoadedSkills(ctx: ExtensionContext): void {
+		loadedSkills.clear();
+		for (const name of getLoadedSkillNames(ctx.sessionManager.getBranch())) loadedSkills.set(name, Promise.resolve(""));
+	}
 	async function loadSkill(skill: Skill): Promise<string> {
 		const existing = loadedSkills.get(skill.name);
 		if (existing) {
@@ -45,9 +50,8 @@ export default function registerSkillPiAdapter(pi: ExtensionAPI, getSkillCatalog
 		const content = typeof message.content === "string" ? message.content : message.content.map((part) => (part.type === "text" ? part.text : "[image]")).join("\n");
 		return new Text(`${label}\n${content}`, 0, 0);
 	});
-
 	pi.on("session_start", (_event, ctx) => {
-		loadedSkills.clear();
+		restoreLoadedSkills(ctx);
 		ctx.ui.addAutocompleteProvider((current) => ({
 			triggerCharacters: ["$"],
 			async getSuggestions(lines, cursorLine, cursorCol, options) {
@@ -59,6 +63,7 @@ export default function registerSkillPiAdapter(pi: ExtensionAPI, getSkillCatalog
 			applyCompletion: (lines, cursorLine, cursorCol, item, prefix) => current.applyCompletion(lines, cursorLine, cursorCol, item, prefix),
 		}));
 	});
+	pi.on("session_tree", (_event, ctx) => restoreLoadedSkills(ctx));
 
 	pi.on("input", async (event): Promise<InputEventResult> => {
 		if (event.source === "extension") return { action: "continue" };
@@ -103,7 +108,7 @@ export default function registerSkillPiAdapter(pi: ExtensionAPI, getSkillCatalog
 			const skill = getSkillCatalog().get(params.name);
 			if (!skill) return { content: [{ type: "text", text: `Error: skill not found: ${params.name}` }], details: {}, isError: true };
 			try {
-				return { content: [{ type: "text", text: await loadSkill(skill) }], details: {} };
+				return { content: [{ type: "text", text: await loadSkill(skill) }], details: { name: skill.name } };
 			} catch (error) {
 				return {
 					content: [{ type: "text", text: `Error loading skill ${skill.name}: ${error instanceof Error ? error.message : String(error)}` }],
