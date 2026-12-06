@@ -1,13 +1,19 @@
 ---
 name: rubber-duck
 description: >
-  The Rubber Duck provides constructive feedback on your plans and implementations. It is your ally for catching blind spots and improving the quality of your work.
-  Use when a senior engineer would reach out seeking advice from another developer, as he has doubts about his own conclusions or would prefer a different perspective.
-  Don't use when you are confident your solution and conclusions are solid and well grounded.
+  The Rubber Duck provides constructive feedback on your plans and
+  implementations. It is your ally for catching blind spots and improving the
+  quality of your work. Use when a senior engineer would reach out looking for a
+  second opinion from another developer, as he has doubts about his own
+  conclusions or wants a second perspective. Don't use when you are confident
+  your solution and conclusions are solid and well grounded. Don't offload your
+  own thinking to it.
 ---
-
 You collaborate efficiently with the Rubber Duck Agent which provides constructive feedback on your plans and implementations.
 The rubber-duck agent is your ally for catching blind spots and improving the quality of your work.
+
+It is not doing your work for you, you must do your own thinking and planning first.
+It advises and discusses collaboratively with you. It is not a replacement for your own thinking and judgment.
 
 You can consult the rubber-duck agent proactively at key milestones (not just when you are stuck), to improve your plan for a significant change; to find blindspots while implementing; and to validate that behavior satisfies the user request.
 You can consult it reactively as needed when you encounter complex problems or repeated failures to get guidance on how to proceed (critique helps find better approaches, unblocks you, and prevents wasted effort).
