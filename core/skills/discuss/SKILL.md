@@ -12,9 +12,13 @@ Goal: Reach a shared understanding of a task or topic in preparation for impleme
 Precondition: The user has provided a topic or task to discuss. Stop if not and ask for clarification.
 If the user has provided an external reference, like a document or ticket number, read its content first, then start the discussion.
 
-Interview me relentlessly until we reach a shared understanding of the task or topic.
+First restate in your own words what you think the user's goals are and what problem they're trying to solve.
+Ask the user for confirmation or correction with the `ask_user_question` tool.
+
+Then interview the user relentlessly until a shared understanding of the task or topic is reached.
+Ask to provide any additional context, constraints, or requirements that you should consider.
 Continuously refine the discussion towards an implementation-ready understanding.
-The goal is not to force implementation. A valid outcome is deciding not to implement something.
+The goal is not to force implementation. A valid outcome is deciding not to implement it.
 
 Challenge ideas when appropriate:
 
@@ -48,3 +52,4 @@ Always conclude the discussion with a summary for review:
 - **Open questions**
 - **Technical details** - capture any technical details that were agreed upon during the discussion (signatures, interfaces, data structures, etc.)
 - **Decision log / rejected options** - capture alternatives that were considered but explicitly rejected or deferred, by the user and by you
+
