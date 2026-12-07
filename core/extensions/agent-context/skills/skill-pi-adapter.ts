@@ -5,6 +5,7 @@ import { SkillCatalog } from "./skill-catalog.ts";
 import { getSkillCompletions, parseSkillInput } from "./skill-input.ts";
 import { loadSkillDocument } from "./skill-loader.ts";
 import { showSkillManager } from "./skill-manager-ui.ts";
+import { showSkillPicker } from "./skill-picker-ui.ts";
 
 import { getLoadedSkillNames } from "./skill-load-state.ts";
 import { renderFullSkill } from "./skill-renderer.ts";
@@ -23,6 +24,23 @@ async function formatSkill(skill: Skill): Promise<string> {
 
 export default function registerSkillPiAdapter(pi: ExtensionAPI, getSkillCatalog: () => SkillCatalog) {
 	const loadedSkills = new Map<string, Promise<string>>();
+	let pendingSkills: string[] = [];
+
+	function updatePendingSkillWidget(ctx: ExtensionContext): void {
+		if (!ctx.hasUI) return;
+		if (pendingSkills.length === 0) {
+			ctx.ui.setWidget("agent-context.pending-skills", undefined, { placement: "belowEditor" });
+			return;
+		}
+		const count = pendingSkills.length === 1 ? "1 skill pending" : `${pendingSkills.length} skills pending`;
+		ctx.ui.setWidget("agent-context.pending-skills", [`[${count}]`], { placement: "belowEditor" });
+	}
+
+	function clearPendingSkills(ctx: ExtensionContext): void {
+		pendingSkills = [];
+		updatePendingSkillWidget(ctx);
+	}
+
 	function restoreLoadedSkills(ctx: ExtensionContext): void {
 		loadedSkills.clear();
 		for (const name of getLoadedSkillNames(ctx.sessionManager.getBranch())) loadedSkills.set(name, Promise.resolve(""));
@@ -52,6 +70,7 @@ export default function registerSkillPiAdapter(pi: ExtensionAPI, getSkillCatalog
 	});
 	pi.on("session_start", (_event, ctx) => {
 		restoreLoadedSkills(ctx);
+		clearPendingSkills(ctx);
 		ctx.ui.addAutocompleteProvider((current) => ({
 			triggerCharacters: ["$"],
 			async getSuggestions(lines, cursorLine, cursorCol, options) {
@@ -63,24 +82,68 @@ export default function registerSkillPiAdapter(pi: ExtensionAPI, getSkillCatalog
 			applyCompletion: (lines, cursorLine, cursorCol, item, prefix) => current.applyCompletion(lines, cursorLine, cursorCol, item, prefix),
 		}));
 	});
-	pi.on("session_tree", (_event, ctx) => restoreLoadedSkills(ctx));
+	pi.on("session_tree", (_event, ctx) => {
+		restoreLoadedSkills(ctx);
+		clearPendingSkills(ctx);
+	});
 
-	pi.on("input", async (event): Promise<InputEventResult> => {
+	pi.on("input", async (event, ctx): Promise<InputEventResult> => {
 		if (event.source === "extension") return { action: "continue" };
-		const input = parseSkillInput(event.text, getSkillCatalog());
-		if (!input) return { action: "continue" };
 
-		const blocks = await Promise.all(input.requested.map(loadSkill));
-		for (let index = 0; index < input.requested.length; index++) {
+		const catalog = getSkillCatalog();
+		const dollarInput = parseSkillInput(event.text, catalog);
+		if (pendingSkills.length === 0 && !dollarInput) return { action: "continue" };
+
+		const branchLoaded = getLoadedSkillNames(ctx.sessionManager.getBranch());
+		const loadedNames = new Set([...branchLoaded, ...loadedSkills.keys()]);
+		const requestedByName = new Map<string, Skill>();
+
+		for (const name of pendingSkills) {
+			const skill = catalog.get(name);
+			if (skill && !loadedNames.has(name)) requestedByName.set(name, skill);
+		}
+		for (const skill of dollarInput?.requested ?? []) {
+			requestedByName.set(skill.name, skill);
+		}
+
+		const requested = [...requestedByName.values()];
+		const userText = dollarInput?.userText ?? event.text;
+		if (requested.length === 0) {
+			clearPendingSkills(ctx);
+			return { action: "continue" };
+		}
+
+		const blocks = await Promise.all(requested.map(loadSkill));
+		for (let index = 0; index < requested.length; index++) {
 			await pi.sendMessage({
 				customType: "skill",
 				content: blocks[index],
 				display: true,
-				details: { name: input.requested[index].name },
-			}, input.userText || index < input.requested.length - 1 ? undefined : { triggerTurn: true });
+				details: { name: requested[index].name },
+			}, userText || index < requested.length - 1 ? undefined : { triggerTurn: true });
 		}
-		if (!input.userText) return { action: "handled" };
-		return { action: "transform", text: input.userText, ...(event.images ? { images: event.images } : {}) };
+		clearPendingSkills(ctx);
+		if (!userText) return { action: "handled" };
+		return { action: "transform", text: userText, ...(event.images ? { images: event.images } : {}) };
+	});
+
+	pi.registerShortcut("ctrl+shift+s", {
+		description: "Select skills to load with the next message",
+		handler: async (ctx) => {
+			if (ctx.mode !== "tui") {
+				ctx.ui.notify("Skill selection requires the interactive TUI.", "warning");
+				return;
+			}
+
+			const branchLoaded = getLoadedSkillNames(ctx.sessionManager.getBranch());
+			const loaded = new Set([...branchLoaded, ...loadedSkills.keys()]);
+			pendingSkills = pendingSkills.filter((name) => !loaded.has(name));
+			await showSkillPicker(ctx, getSkillCatalog().list(), pendingSkills, loaded, (selected) => {
+				pendingSkills = selected.filter((name) => !loaded.has(name));
+				updatePendingSkillWidget(ctx);
+			});
+			updatePendingSkillWidget(ctx);
+		},
 	});
 
 	pi.registerCommand("skills", {
