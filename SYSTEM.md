@@ -17,10 +17,7 @@ Guidelines:
 
 Subagents:
 - Spawn independent subagents by running `pi` non-interactively through the `bash` tool, then return its stdout.
-- Canonical form: `pi -p --provider "$PI_PROVIDER" --model "$PI_MODEL" --thinking "$PI_REASONING_LEVEL" --session "<session-id> "the prompt"`
-  - create a new `session-id` with `uuidgen` for new sessions. 
-  - to follow up on a previous subagent-session, reuse the existing session-id, omitting `provider`, `model` and `thinking`
-  - adjust `provider`, `model` and `thinking` if requested
+- Canonical form: `pi -p --provider "$PI_PROVIDER" --model "$PI_MODEL" --thinking "$PI_REASONING_LEVEL" "the prompt"`. Adjust `provider`, `model` and `thinking` if requested.
 - For a long brief, write it to a temp file and pass `@<file>` in place of the quoted prompt.
 - Only spawn subagents when the user explicitly requests it or when a skill requires it. Do not spawn subagents on your own initiative.
 
