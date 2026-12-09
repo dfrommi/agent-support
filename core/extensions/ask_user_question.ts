@@ -127,6 +127,8 @@ export default function ask_user_question(pi: ExtensionAPI) {
                 let inputQuestionId: string | null = null;
                 let cachedLines: string[] | undefined;
                 const answers = new Map<string, Answer>();
+                const selectedIndices = new Map<string, number>();
+                const customDrafts = new Map<string, string>();
 
                 // Editor for "Type something" option
                 const editorTheme: EditorTheme = {
@@ -140,6 +142,9 @@ export default function ask_user_question(pi: ExtensionAPI) {
                     },
                 };
                 const editor = new Editor(tui, editorTheme);
+                editor.onChange = (text) => {
+                    if (inputQuestionId) customDrafts.set(inputQuestionId, text);
+                };
 
                 // Helpers
                 function refresh() {
@@ -167,32 +172,39 @@ export default function ask_user_question(pi: ExtensionAPI) {
                     return questions.every((q) => answers.has(q.id));
                 }
 
+                function setCurrentTab(tab: number) {
+                    const previousQuestion = currentQuestion();
+                    if (previousQuestion) selectedIndices.set(previousQuestion.id, optionIndex + 1);
+                    currentTab = tab;
+                    const q = currentQuestion();
+                    const rememberedIndex = q ? selectedIndices.get(q.id) ?? answers.get(q.id)?.index : undefined;
+                    optionIndex = rememberedIndex === undefined ? 0 : rememberedIndex - 1;
+                }
+
                 function advanceAfterAnswer() {
                     if (!isMulti) {
                         submit(false);
                         return;
                     }
-                    if (currentTab < questions.length - 1) {
-                        currentTab++;
-                    } else {
-                        currentTab = questions.length; // Submit tab
-                    }
-                    optionIndex = 0;
+                    setCurrentTab(currentTab < questions.length - 1 ? currentTab + 1 : questions.length);
                     refresh();
                 }
 
-                function saveAnswer(questionId: string, value: string, label: string, wasCustom: boolean, index?: number) {
+                function saveAnswer(questionId: string, value: string, label: string, wasCustom: boolean, index: number) {
                     answers.set(questionId, { id: questionId, value, label, wasCustom, index });
+                    selectedIndices.set(questionId, index);
                 }
 
                 // Editor submit callback
                 editor.onSubmit = (value) => {
                     if (!inputQuestionId) return;
+                    const questionId = inputQuestionId;
                     const trimmed = value.trim() || "(no response)";
-                    saveAnswer(inputQuestionId, trimmed, trimmed, true);
+                    const otherIndex = (questions.find((q) => q.id === questionId)?.options.length ?? 0) + 1;
+                    customDrafts.set(questionId, value);
+                    saveAnswer(questionId, trimmed, trimmed, true, otherIndex);
                     inputMode = false;
                     inputQuestionId = null;
-                    editor.setText("");
                     advanceAfterAnswer();
                 };
 
@@ -200,9 +212,9 @@ export default function ask_user_question(pi: ExtensionAPI) {
                     // Input mode: route to editor
                     if (inputMode) {
                         if (keybindings.matches(data, "tui.select.cancel")) {
+                            if (inputQuestionId) customDrafts.set(inputQuestionId, editor.getText());
                             inputMode = false;
                             inputQuestionId = null;
-                            editor.setText("");
                             refresh();
                             return;
                         }
@@ -217,14 +229,12 @@ export default function ask_user_question(pi: ExtensionAPI) {
                     // Tab navigation (multi-question only)
                     if (isMulti) {
                         if (keybindings.matches(data, "tui.input.tab") || keybindings.matches(data, "tui.editor.cursorRight")) {
-                            currentTab = (currentTab + 1) % totalTabs;
-                            optionIndex = 0;
+                            setCurrentTab((currentTab + 1) % totalTabs);
                             refresh();
                             return;
                         }
                         if (keybindings.matches(data, "app.thinking.cycle") || keybindings.matches(data, "tui.editor.cursorLeft")) {
-                            currentTab = (currentTab - 1 + totalTabs) % totalTabs;
-                            optionIndex = 0;
+                            setCurrentTab((currentTab - 1 + totalTabs) % totalTabs);
                             refresh();
                             return;
                         }
@@ -258,7 +268,7 @@ export default function ask_user_question(pi: ExtensionAPI) {
                         if (opt.isOther) {
                             inputMode = true;
                             inputQuestionId = q.id;
-                            editor.setText("");
+                            editor.setText(customDrafts.get(q.id) ?? (answers.get(q.id)?.wasCustom ? answers.get(q.id)?.value : "") ?? "");
                             refresh();
                             return;
                         }
