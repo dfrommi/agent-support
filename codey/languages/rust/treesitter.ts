@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
-import { Language, Parser, type SyntaxNode } from "web-tree-sitter";
+import { Language, Parser, type Node as SyntaxNode } from "web-tree-sitter";
 import type { Symbol } from "../../lib/model.ts";
 
 const WASM = fileURLToPath(
@@ -44,6 +44,7 @@ async function getParser(): Promise<Parser> {
 export async function enrichSymbols(file: string, symbols: Symbol[]): Promise<void> {
 	const text = fs.readFileSync(file, "utf8");
 	const tree = (await getParser()).parse(text);
+	if (!tree) return; // Keep the LSP symbols if optional metadata parsing was interrupted.
 	try {
 		const decls = collectDeclarations(tree.rootNode);
 		for (const sym of symbols) {
