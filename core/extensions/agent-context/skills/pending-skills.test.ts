@@ -1,4 +1,4 @@
-import { test } from "bun:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Skill } from "@earendil-works/pi-coding-agent";
 import { activatePendingSkill, deactivatePendingSkill, orderSkillsForPicker } from "./pending-skills.ts";
