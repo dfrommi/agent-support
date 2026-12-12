@@ -30,6 +30,13 @@ When loaded by pi and the session cwd has `Cargo.toml`, `pom.xml`, or
   to discover names before calling `code`. Exact/prefix/camelCase-boundary
   matches rank above mid-word substring matches.
 
+In Pi codemode, `tools.code_search({ substrings: ["find"] })` returns a page
+`{ matches, total, nextOffset? }`. Each match has a name, kind, file and
+1-based declaration line and endLine, with container, package, signature and
+aliases when available. Pass `nextOffset` as `offset` to continue the same
+search (40 matches per page). Pages reflect the live index; finish paging
+before editing the project.
+
 The graph is warmed at session start and kept fresh via mtime invalidation;
 usages are always live from LSP.
 

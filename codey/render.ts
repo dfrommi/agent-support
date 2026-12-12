@@ -46,6 +46,20 @@ function displayPath(file: string, root: string): string {
 	return rel && !rel.startsWith("..") && !path.isAbsolute(rel) ? rel : file;
 }
 
+function symbolRef(s: Symbol, root: string) {
+	return {
+		name: s.name,
+		kind: s.kind,
+		file: displayPath(s.file, root),
+		line: s.location.nameRange.start.line,
+		endLine: s.location.range.end.line,
+		container: s.containerName,
+		package: s.packageName,
+		signature: s.signature,
+		aliases: s.aliases,
+	};
+}
+
 function indent(text: string, prefix: string): string {
 	return text.split("\n").map((l) => prefix + l).join("\n");
 }
@@ -465,14 +479,19 @@ export interface SearchParams {
 	excludeKinds?: SymbolKind[];
 	scope?: Scope;
 	path?: string;
+	offset?: number;
 }
 
 /** List ranked symbol matches for one or more substrings. */
 export async function search(root: string, params: SearchParams): Promise<string> {
+	return (await searchPage(root, params)).text;
+}
+
+export async function searchPage(root: string, params: SearchParams) {
 	const resolved = path.resolve(root);
 	const graph = await getGraph(resolved, detectLanguage(resolved).factory);
 	const substrings = (params.substrings ?? []).map((s) => s.trim()).filter(Boolean);
-	if (substrings.length === 0) return "(empty query — provide at least one non-empty substring)";
+	if (substrings.length === 0) return { text: "(empty query — provide at least one non-empty substring)", total: 0, matches: [] };
 
 	const symbols = searchSymbols(graph, {
 		substrings,
@@ -484,20 +503,29 @@ export async function search(root: string, params: SearchParams): Promise<string
 	});
 
 	if (symbols.length === 0) {
-		return `No symbols match ${substrings.map((s) => `"${s}"`).join(" or ")} (scope: ${params.scope ?? "all"}).`;
+		const text = `No symbols match ${substrings.map((s) => `"${s}"`).join(" or ")} (scope: ${params.scope ?? "all"}).`;
+		return { text, total: 0, matches: [] };
 	}
 
-	const shown = symbols.slice(0, MAX_SEARCH_RESULTS);
+	const offset = params.offset ?? 0;
+	const shown = symbols.slice(offset, offset + MAX_SEARCH_RESULTS);
+	const end = offset + shown.length;
 	const lines = shown.map((s) => {
 		const where = `${displayPath(s.file, resolved)}:${s.location.nameRange.start.line}`;
 		const sig = s.signature ? ` — \`${s.signature.replace(/\s+/g, " ").trim()}\`` : "";
 		const aliases = s.aliases?.length ? ` — alias: ${s.aliases.join(", ")}` : "";
 		return `- ${qualifiedDisplayName(s)} (${s.kind}) — ${where}${sig}${aliases}`;
 	});
-	if (symbols.length > MAX_SEARCH_RESULTS) {
-		lines.push(`… +${symbols.length - MAX_SEARCH_RESULTS} more (by kind: ${kindHistogram(symbols)}) — narrow with includeKinds/excludeKinds/path or more specific substrings`);
+	if (end < symbols.length) {
+		lines.push(`… +${symbols.length - end} more (by kind: ${kindHistogram(symbols)}) — narrow the search or pass offset=${end}`);
 	}
+	if (!shown.length) lines.push("No results at this offset.");
 
 	const header = `${symbols.length} match${symbols.length === 1 ? "" : "es"} for ${substrings.map((s) => `"${s}"`).join(" or ")} (scope: ${params.scope ?? "all"})`;
-	return [header, ...lines].join("\n");
+	return {
+		text: [header, ...lines].join("\n"),
+		matches: shown.map((s) => symbolRef(s, resolved)),
+		total: symbols.length,
+		...(end < symbols.length ? { nextOffset: end } : {}),
+	};
 }

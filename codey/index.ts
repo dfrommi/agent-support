@@ -3,10 +3,10 @@ import path from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { getGraph, resetGraphs } from "./lib/session.ts";
-import type { SymbolKind } from "./lib/model.ts";
+
 import type { Scope } from "./lib/scope.ts";
 import { detectLanguage } from "./languages/detect.ts";
-import { explore, search, type SearchParams, type UsagesMode } from "./render.ts";
+import { explore, searchPage, type UsagesMode } from "./render.ts";
 
 const ROOT_MARKER_FILES = ["Cargo.toml", "pom.xml", "build.gradle", "build.gradle.kts"];
 
@@ -28,6 +28,18 @@ const symbolKindType = Type.Union([
 	Type.Literal("macro"),
 	Type.Literal("type"),
 ]);
+
+const symbolRefType = Type.Object({
+	name: Type.String(),
+	kind: Type.String(),
+	file: Type.String(),
+	line: Type.Integer(),
+	endLine: Type.Integer(),
+	container: Type.Optional(Type.String()),
+	package: Type.Optional(Type.String()),
+	signature: Type.Optional(Type.String()),
+	aliases: Type.Optional(Type.Array(Type.String())),
+});
 
 function hasProjectMarker(cwd: string): boolean {
 	return ROOT_MARKER_FILES.some((file) => existsSync(path.join(cwd, file)));
@@ -56,7 +68,7 @@ export default function codeGraphExtension(pi: ExtensionAPI) {
 					"One call for a symbol, file, or location: returns source/members, Callees (what it calls), Callers/Usages (who calls it), and Implementations/Subclasses/Overrides. " +
 					"Callers/Usages render as a ranked sample by default; pass usages='full' for the complete list.",
 				promptSnippet: "Look up a symbol, file, or location: source + members + callees + callers + implementations in one call",
-promptGuidelines: [
+				promptGuidelines: [
 					"Prefer code for indexed symbols, file outlines, and file:line lookups. Qualify ambiguous names with Container.member or Type::member.",
 				],
 				parameters: Type.Object({
@@ -83,7 +95,7 @@ promptGuidelines: [
 					"Find symbols by name substring. Optional includeKinds/excludeKinds, path glob, and scope. " +
 					"Returns ranked matches with kind, container, file:line, signature. Use to discover a name, then call code(name).",
 				promptSnippet: "Discover symbols by substring, kind, path, or scope",
-promptGuidelines: [
+				promptGuidelines: [
 					"Prefer code_search to discover indexed symbols. Use rg for literals, patterns, and unindexed files.",
 				],
 				parameters: Type.Object({
@@ -94,21 +106,16 @@ promptGuidelines: [
 					excludeKinds: Type.Optional(Type.Array(symbolKindType, { description: "Exclude these kinds; wins over includeKinds." })),
 					scope: Type.Optional(Type.Union([Type.Literal("main"), Type.Literal("test"), Type.Literal("all")], { description: "main/test/all; default all." })),
 					path: Type.Optional(Type.String({ description: "Glob on the project-relative or absolute file path (e.g. 'src/main/**')." })),
+					offset: Type.Optional(Type.Integer({ minimum: 0, description: "Skip this many ranked results (default 0, page size 40)." })),
+				}),
+				outputSchema: Type.Object({
+					matches: Type.Array(symbolRefType),
+					total: Type.Integer(),
+					nextOffset: Type.Optional(Type.Integer()),
 				}),
 				execute: async (_toolCallId, params, _signal, _onUpdate, ctx) => {
-					try {
-						const p: SearchParams = {
-							substrings: params.substrings as string[],
-							includeKinds: params.includeKinds as SymbolKind[] | undefined,
-							excludeKinds: params.excludeKinds as SymbolKind[] | undefined,
-							scope: (params.scope as Scope | undefined) ?? "all",
-							path: params.path as string | undefined,
-						};
-						const text = await search(ctx.cwd, p);
-						return { content: [{ type: "text", text }], details: {} };
-					} catch (e) {
-						return { content: [{ type: "text", text: `Error: ${(e as Error).message}` }], details: {} };
-					}
+					const { text, ...structuredContent } = await searchPage(ctx.cwd, params);
+					return { content: [{ type: "text", text }], structuredContent, details: {} };
 				},
 			});
 		}
