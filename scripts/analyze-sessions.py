@@ -10,6 +10,10 @@ actually start using the new tool I built?".
 Everything is derived from data Pi already records, so no instrumentation is
 needed. Read-only; never modifies session files.
 
+The tools report separates top-level calls from nested calls (e.g. codemode).
+File and bash statistics include both when arguments were recorded. Text
+volume counts only visible result text, not nested data, images or tokens.
+
 Usage:
     analyze-sessions.py [filters] [options]
 
@@ -89,6 +93,27 @@ def selected_messages(entries, model_filter):
             yield msg
 
 
+def record_arguments(agg, name, arguments):
+    if not isinstance(arguments, dict):
+        return
+
+    if name == "bash":
+        cmd = " ".join(str(arguments.get("command", "")).split())
+        head = cmd.lstrip("(").split()
+        agg["bash"][os.path.basename(head[0]) if head else "(empty)"] += 1
+
+    for p in paths_in(arguments):
+        ext = pathlib.PurePath(p).suffix or "(none)"
+        if name == "read":
+            agg["reads_by_ext"][ext] += 1
+            if arguments.get("offset") or arguments.get("limit"):
+                agg["ranged_reads"][ext] += 1
+            else:
+                agg["full_reads"][ext] += 1
+        elif name in ("edit", "write"):
+            agg["edits_by_ext"][ext] += 1
+
+
 def collect(files, args):
     agg = {
         "sessions": 0,
@@ -100,6 +125,10 @@ def collect(files, args):
         "tool_calls": collections.Counter(),
         "tool_errors": collections.Counter(),
         "tool_chars": collections.Counter(),
+        "nested_calls": collections.Counter(),
+        "nested_errors": collections.Counter(),
+        "nested_unfinished": collections.Counter(),
+        "incomplete_records": 0,
         "reads_by_ext": collections.Counter(),
         "ranged_reads": collections.Counter(),
         "full_reads": collections.Counter(),
@@ -159,31 +188,25 @@ def collect(files, args):
                 if msg.get("isError"):
                     agg["tool_errors"][name] += 1
 
+                nested = msg.get("nestedCalls") or {}
+                if nested.get("complete") is False:
+                    agg["incomplete_records"] += 1
+                for call in nested.get("calls", []):
+                    tool = call["name"]
+                    agg["nested_calls"][tool] += 1
+                    if call["status"] == "error":
+                        agg["nested_errors"][tool] += 1
+                    elif call["status"] == "unfinished":
+                        agg["nested_unfinished"][tool] += 1
+                    record_arguments(agg, tool, call.get("arguments"))
+
             for block in msg.get("content") or []:
                 if not isinstance(block, dict) or block.get("type") != "toolCall":
                     continue
                 name = block.get("name") or "?"
                 agg["tool_calls"][name] += 1
                 s_calls += 1
-                arguments = block.get("arguments") or block.get("input") or {}
-                if not isinstance(arguments, dict):
-                    continue
-
-                if name == "bash":
-                    cmd = " ".join(str(arguments.get("command", "")).split())
-                    head = cmd.lstrip("(").split()
-                    agg["bash"][os.path.basename(head[0]) if head else "(empty)"] += 1
-
-                for p in paths_in(arguments):
-                    ext = pathlib.PurePath(p).suffix or "(none)"
-                    if name == "read":
-                        agg["reads_by_ext"][ext] += 1
-                        if arguments.get("offset") or arguments.get("limit"):
-                            agg["ranged_reads"][ext] += 1
-                        else:
-                            agg["full_reads"][ext] += 1
-                    elif name in ("edit", "write"):
-                        agg["edits_by_ext"][ext] += 1
+                record_arguments(agg, name, block.get("arguments") or block.get("input"))
 
         agg["sessions"] += 1
         agg["per_session"].append(
@@ -242,6 +265,14 @@ def report(agg, args):
             err = agg["tool_errors"][name]
             chars = agg["tool_chars"][name]
             print(f"  {name:<20} {n:>7,} {err:>7,}  {100 * err / n:>5.1f}%  {chars:>12,}  {chars // n:>10,}")
+
+    if "tools" in want and agg["nested_calls"]:
+        print(f"\n=== nested tool calls  ({sum(agg['nested_calls'].values()):,} recorded)")
+        print(f"  {'tool':<20} {'calls':>7} {'errors':>7} {'unfinished':>11}")
+        for name, n in agg["nested_calls"].most_common(top):
+            print(f"  {name:<20} {n:>7,} {agg['nested_errors'][name]:>7,} {agg['nested_unfinished'][name]:>11,}")
+        if agg["incomplete_records"]:
+            print(f"  {agg['incomplete_records']} incomplete records; some calls or arguments may be missing")
 
     if "files" in want and agg["reads_by_ext"]:
         print(f"\n=== file access by extension")

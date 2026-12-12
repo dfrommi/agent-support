@@ -49,6 +49,24 @@ class ModelFilterTest(unittest.TestCase):
         self.assertEqual(stats["sessions"], 1)
         self.assertEqual(stats["tool_errors"], {})
 
+    def test_nested_calls_belong_to_the_parent_and_are_not_extra_turns(self):
+        batch = result("codemode", "1")
+        batch["nestedCalls"] = {"complete": False, "calls": [
+            {"name": "read", "status": "ok", "arguments": {"path": "file.rs"}},
+            {"name": "code", "status": "error", "arguments": {"query": "foo"}},
+            {"name": "bash", "status": "unfinished", "argumentsBytes": 9000},
+        ]}
+        session = [call("astra", "codemode", "1"), batch, call("luna", "read", "2", path="test.py")]
+        stats = collect(session, model="astra")
+        self.assertEqual(stats["tool_calls"], {"codemode": 1})
+        self.assertEqual(stats["nested_calls"], {"read": 1, "code": 1, "bash": 1})
+        self.assertEqual(stats["nested_errors"], {"code": 1})
+        self.assertEqual(stats["nested_unfinished"], {"bash": 1})
+        self.assertEqual(stats["incomplete_records"], 1)
+        self.assertEqual(stats["reads_by_ext"], {".rs": 1})
+        self.assertEqual(stats["bash"], {})
+        self.assertEqual(collect(session, model="luna")["nested_calls"], {})
+
     def test_no_matching_model_does_not_count_as_a_session(self):
         self.assertEqual(collect([call("astra", "edit", "1")], model="luna")["sessions"], 0)
 
