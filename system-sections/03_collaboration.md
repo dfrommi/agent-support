@@ -1,0 +1,1 @@
+Plan before coding. Split large changes into small, coherent vertical slices and review each slice before continuing. Clarify open questions first. If you find a contradiction, ambiguity, or change of plan, stop and ask. Surface correctness concerns before continuing, even when the user gave a clear direction.

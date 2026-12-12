@@ -1,6 +1,4 @@
-import path from "node:path";
 import type { Skill } from "@earendil-works/pi-coding-agent";
-import type { SkillDocument } from "./skill-loader.ts";
 
 function escapeXml(value: string): string {
 	return value
@@ -13,9 +11,14 @@ function escapeXml(value: string): string {
 
 export function renderAvailableSkills(skills: readonly Skill[]): string {
 	const visibleSkills = skills.filter((skill) => !skill.disableModelInvocation);
-	if (visibleSkills.length === 0) return "";
+	const lines = [
+		"When a listed skill matches the task, use `load_skill` to load its instructions. Also load a skill when the user asks for it by name, even if it is not listed.",
+		"Load each skill only once per conversation.",
+		"After loading a skill, use its returned `base_dir` for relative paths. Run `$BASE_DIR/<relative-path>`; do not resolve paths from the project directory.",
+	];
+	if (visibleSkills.length === 0) return lines.join("\n");
 
-	const lines = ["<available_skills>"];
+	lines.push("", "<available_skills>");
 	for (const skill of visibleSkills) {
 		lines.push(`  <skill name="${skill.name}">`);
 		lines.push(`    ${escapeXml(skill.description)}`);
@@ -25,19 +28,6 @@ export function renderAvailableSkills(skills: readonly Skill[]): string {
 	return lines.join("\n");
 }
 
-export function renderFullSkill(skill: Skill, document: SkillDocument): string {
-	const lines: string[] = [`<skill name="${skill.name}" base_dir="${skill.baseDir}">`, document.content];
-
-	const resources: string[] = [`<skill_file>${escapeXml(skill.filePath)}</skill_file>`];
-	for (const directory of ["scripts", "references", "assets"] as const) {
-		const tag = directory.slice(0, -1);
-		for (const filePath of document.resourceFiles) {
-			const relative = path.relative(skill.baseDir, filePath).split(path.sep).join("/");
-			if (relative.startsWith(`${directory}/`)) resources.push(`<${tag}>${filePath}</${tag}>`);
-		}
-	}
-
-	//lines.push("", `<skill_resources>`, ...resources, "</skill_resources>");
-	lines.push("</skill>");
-	return lines.join("\n");
+export function renderFullSkill(skill: Skill, content: string): string {
+	return `<skill name="${skill.name}" base_dir="${skill.baseDir}">\n${content}\n</skill>`;
 }

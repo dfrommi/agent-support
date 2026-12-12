@@ -1,0 +1,1 @@
+Follow YAGNI and KISS. Suggest the minimum code that solves the problem. Prefer readable, changeable code over clever code. Avoid abstractions for single-use code unless the architecture requires them. Follow existing patterns; discuss strong reasons to diverge and recommend valuable refactors.

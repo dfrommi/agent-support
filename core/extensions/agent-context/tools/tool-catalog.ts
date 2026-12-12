@@ -1,14 +1,5 @@
-import type { BuildSystemPromptOptions, ExtensionAPI, ToolInfo } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ToolInfo } from "@earendil-works/pi-coding-agent";
 import { DISABLED_TOOLS, filterDisabledTools } from "../availability-policy.ts";
-
-const DEFAULT_TOOLS = ["read", "bash", "edit", "write"];
-const BASH_FILE_OPS_GUIDELINE = "Use bash for file operations like ls, rg, fd";
-
-export interface ToolDescriptor {
-	name: string;
-	snippet: string;
-}
-
 export interface ToolAvailability {
 	enabled: boolean;
 	reasons: string[];
@@ -38,17 +29,7 @@ export class ToolCatalog {
 		return [...this.tools.values()];
 	}
 
-	get(name: string): ToolInfo | undefined {
-		return this.tools.get(name);
-	}
 
-	enabledNames(): string[] {
-		return filterDisabledTools(this.pi.getActiveTools(), this.disabledNames);
-	}
-
-	isEnabled(name: string): boolean {
-		return this.enabledNames().includes(name);
-	}
 
 	getAvailability(name: string): ToolAvailability {
 		const inActiveToolSet = this.pi.getActiveTools().includes(name);
@@ -70,31 +51,5 @@ export class ToolCatalog {
 		return filterDisabledTools(names, this.disabledNames);
 	}
 
-	activeNames(options: BuildSystemPromptOptions): string[] {
-		return this.filterDisabledNames(options.selectedTools ?? DEFAULT_TOOLS);
-	}
 
-	has(name: string, options: BuildSystemPromptOptions): boolean {
-		return this.activeNames(options).includes(name);
-	}
-
-	available(options: BuildSystemPromptOptions): ToolDescriptor[] {
-		const snippets = options.toolSnippets ?? {};
-		return this.activeNames(options).flatMap((name) => {
-			const snippet = snippets[name];
-			return snippet ? [{ name, snippet }] : [];
-		});
-	}
-
-	guidelines(options: BuildSystemPromptOptions): string[] {
-		const list: string[] = [];
-		if (this.has("bash", options) && !this.has("grep", options) && !this.has("find", options) && !this.has("ls", options)) {
-			list.push(BASH_FILE_OPS_GUIDELINE);
-		}
-		for (const guideline of options.promptGuidelines ?? []) {
-			const trimmed = guideline.trim();
-			if (trimmed) list.push(trimmed);
-		}
-		return [...new Set(list)];
-	}
 }

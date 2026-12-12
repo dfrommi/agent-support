@@ -1,0 +1,1 @@
+MUST use `fd` and `rg` instead of `find` and `grep`. Respect gitignore, keep searches narrow, skip common test directories when analyzing production code, and exclude upfront what will not add value. Do not print raw output from verbose commands such as `gradle`, `cargo`, or `npm`; filter it or save it to a temporary file. Prefer quiet, plain command flags.

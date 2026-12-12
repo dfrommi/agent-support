@@ -42,7 +42,7 @@ class SkillPickerComponent extends Container implements Focusable {
 		pending: readonly string[],
 		loaded: ReadonlySet<string>,
 		private readonly onChange: (pending: string[]) => void,
-		private readonly onClose: (pending: string[]) => void,
+		private readonly onClose: () => void,
 	) {
 		super();
 		this.skills = skills;
@@ -158,7 +158,7 @@ class SkillPickerComponent extends Container implements Focusable {
 		}
 
 		if (this.keybindings.matches(data, "tui.select.cancel") || matchesKey(data, Key.escape)) {
-			this.onClose([...this.pending]);
+			this.onClose();
 			return;
 		}
 
@@ -167,7 +167,7 @@ class SkillPickerComponent extends Container implements Focusable {
 				this.searchInput.setValue("");
 				this.refresh();
 			} else {
-				this.onClose([...this.pending]);
+				this.onClose();
 			}
 			return;
 		}
@@ -182,9 +182,7 @@ class SkillPickerComponent extends Container implements Focusable {
 		this.tui.requestRender();
 	}
 
-	getSearchInput(): Input {
-		return this.searchInput;
-	}
+
 }
 
 export async function showSkillPicker(
@@ -193,13 +191,13 @@ export async function showSkillPicker(
 	pending: readonly string[],
 	loaded: ReadonlySet<string>,
 	onChange: (pending: string[]) => void,
-): Promise<string[] | undefined> {
+): Promise<void> {
 	if (!ctx.hasUI) {
 		ctx.ui.notify("Skill selection requires the interactive TUI.", "warning");
-		return undefined;
+		return;
 	}
 
-	return ctx.ui.custom<string[] | undefined>((tui, theme, keybindings, done) => {
+	await ctx.ui.custom<void>((tui, theme, keybindings, done) => {
 		const component = new SkillPickerComponent(
 			tui,
 			theme,
@@ -208,7 +206,7 @@ export async function showSkillPicker(
 			pending,
 			loaded,
 			onChange,
-			(done),
+			() => done(undefined),
 		);
 		component.focused = true;
 		return component;

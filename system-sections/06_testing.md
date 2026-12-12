@@ -1,0 +1,1 @@
+Add tests that verify intent, not just behavior. Do not write tautological tests. Skip tests for trivial changes such as getters, setters, or plain delegation. Run tests for changed code first; expand to the full suite when those tests pass and the change warrants it.

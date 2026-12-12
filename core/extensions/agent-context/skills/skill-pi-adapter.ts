@@ -3,7 +3,7 @@ import { Text } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
 import { SkillCatalog } from "./skill-catalog.ts";
 import { getSkillCompletions, parseSkillInput } from "./skill-input.ts";
-import { loadSkillDocument } from "./skill-loader.ts";
+import { loadSkillContent } from "./skill-loader.ts";
 import { showSkillManager } from "./skill-manager-ui.ts";
 import { showSkillPicker } from "./skill-picker-ui.ts";
 
@@ -19,7 +19,7 @@ function renderSkillLabel(skillName: string, theme: Theme): string {
 }
 
 async function formatSkill(skill: Skill): Promise<string> {
-	return renderFullSkill(skill, await loadSkillDocument(skill));
+	return renderFullSkill(skill, await loadSkillContent(skill));
 }
 
 export default function registerSkillPiAdapter(pi: ExtensionAPI, getSkillCatalog: () => SkillCatalog) {
