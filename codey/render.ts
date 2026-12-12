@@ -7,7 +7,7 @@ import { findFiles, resolveSymbol, type ResolvedSymbol } from "./lib/resolve.ts"
 import { locateCallable, type LineSpan } from "./lib/locate.ts";
 import { inScope, type Scope } from "./lib/scope.ts";
 import { kindHistogram, searchSymbols } from "./lib/search.ts";
-import { resolveUsageSymbols, sampleUsages, type ResolvedUsage, type UsageGroup } from "./lib/usages.ts";
+import { resolveUsageSymbols, sampleUsages, type ResolvedUsage, type UsageGroup, type UsageSample } from "./lib/usages.ts";
 import { uriToFile } from "./lib/uri.ts";
 import { detectLanguage } from "./languages/detect.ts";
 
@@ -53,10 +53,10 @@ function symbolRef(s: Symbol, root: string) {
 		file: displayPath(s.file, root),
 		line: s.location.nameRange.start.line,
 		endLine: s.location.range.end.line,
-		container: s.containerName,
-		package: s.packageName,
-		signature: s.signature,
-		aliases: s.aliases,
+		...(s.containerName && { container: s.containerName }),
+		...(s.packageName && { package: s.packageName }),
+		...(s.signature && { signature: s.signature }),
+		...(s.aliases && { aliases: s.aliases }),
 	};
 }
 
@@ -173,8 +173,7 @@ function formatUsageGroup(g: UsageGroup, root: string): string {
 	return snippet ? `  - ${where} — ${snippet}${suffix}` : `  - ${where}${suffix}`;
 }
 
-function formatUsagesSummary(usages: ResolvedUsage[], label: string, root: string, definitionFile: string): string {
-	const { shown, hidden } = sampleUsages(usages, definitionFile, MAX_USAGE_SAMPLE);
+function formatUsagesSummary(usages: ResolvedUsage[], label: string, root: string, { shown, hidden }: UsageSample): string {
 	const lines = [`${label} (${usages.length}): ${usageKindHistogram(usages)}`];
 	for (const g of shown) lines.push(formatUsageGroup(g, root));
 	if (hidden > 0) {
@@ -183,9 +182,9 @@ function formatUsagesSummary(usages: ResolvedUsage[], label: string, root: strin
 	return lines.join("\n");
 }
 
-function formatUsages(usages: ResolvedUsage[], label: string, root: string, mode: UsagesMode, definitionFile: string): string {
+function formatUsages(usages: ResolvedUsage[], label: string, root: string, sample?: UsageSample): string {
 	if (usages.length === 0) return `${label}: (none)`;
-	return mode === "full" ? formatUsagesFull(usages, label, root) : formatUsagesSummary(usages, label, root, definitionFile);
+	return sample ? formatUsagesSummary(usages, label, root, sample) : formatUsagesFull(usages, label, root);
 }
 
 interface SymbolSections {
@@ -236,7 +235,7 @@ function renderBody(code: string, languageId: string): string[] {
 	return out;
 }
 
-async function renderSymbol(graph: CodeGraph, sym: Symbol, languageId: string, root: string, scope: Scope, mode: UsagesMode): Promise<string> {
+async function renderSymbol(graph: CodeGraph, sym: Symbol, languageId: string, root: string, scope: Scope, mode: UsagesMode) {
 	const start = sym.location.nameRange.start.line;
 	const end = sym.location.range.end.line;
 	const loc = end !== start ? `${start}-${end}` : `${start}`;
@@ -308,24 +307,45 @@ async function renderSymbol(graph: CodeGraph, sym: Symbol, languageId: string, r
 		if (body) parts.push(...renderBody(body, languageId));
 	}
 
+	const sample = mode === "summary" ? sampleUsages(sections.usages, sym.file, MAX_USAGE_SAMPLE) : undefined;
 	const usagesLabel = usageLabel(sym.kind);
 	if (CALLEE_KINDS.has(sym.kind)) {
 		parts.push(sections.calleeError ? `Callees: (unavailable — ${sections.calleeError})` : formatCallees(sections.callees, root));
 	}
-	parts.push(sections.usageError ? `${usagesLabel}: (unavailable — ${sections.usageError})` : formatUsages(sections.usages, usagesLabel, root, mode, sym.file));
+	parts.push(sections.usageError ? `${usagesLabel}: (unavailable — ${sections.usageError})` : formatUsages(sections.usages, usagesLabel, root, sample));
 	if (IMPLEMENTATION_KINDS.has(sym.kind)) {
 		parts.push(renderImplementations(sym, sections.implementations, sections.implError, root));
 	}
 
-	return parts.join("\n");
+	const ref = (s: Symbol) => symbolRef(s, root);
+	const usages = (sample?.shown ?? sections.usages).map((u: ResolvedUsage & { count?: number }) => ({
+		file: displayPath(uriToFile(u.location.uri), root),
+		line: u.location.range.start.line,
+		column: u.location.range.start.column,
+		...(u.symbol && { name: displayName(u.symbol), kind: u.symbol.kind }),
+		count: u.count ?? 1,
+	}));
+	return {
+		text: parts.join("\n"),
+		symbol: ref(sym),
+		...(sections.members && { members: sections.members.map(ref) }),
+		...(!sections.calleeError && { callees: sections.callees.map(ref) }),
+		...(!sections.implError && { implementations: sections.implementations.map(ref) }),
+		...(!sections.usageError && { usageCount: sections.usages.length, usages }),
+		errors: {
+			...(sections.calleeError && { callees: sections.calleeError }),
+			...(sections.implError && { implementations: sections.implError }),
+			...(sections.usageError && { usages: sections.usageError }),
+		},
+	};
 }
 
 /** Token-efficient file view: nested symbol outline, no bodies. `read` owns full source. */
-function renderOutline(graph: CodeGraph, file: string, root: string): string {
+function renderOutline(graph: CodeGraph, file: string, root: string) {
 	const syms = graph.symbols
 		.filter((s) => s.file === file)
 		.sort((a, b) => a.location.nameRange.start.line - b.location.nameRange.start.line);
-	if (syms.length === 0) return `**${displayPath(file, root)}** — (no symbols)`;
+	if (syms.length === 0) return { text: `**${displayPath(file, root)}** — (no symbols)`, outline: [] };
 
 	const byContainer = new Map<string, Symbol[]>();
 	for (const s of syms) {
@@ -338,6 +358,7 @@ function renderOutline(graph: CodeGraph, file: string, root: string): string {
 	const lines: string[] = [];
 	const rendered = new Set<string>();
 	const render = (s: Symbol, depth: number): void => {
+		if (rendered.has(s.id)) return; // Constructors can have the same name as their container.
 		rendered.add(s.id);
 		const sig = s.signature ? ` — \`${s.signature.replace(/\s+/g, " ").trim()}\`` : "";
 		const start = s.location.range.start.line;
@@ -357,23 +378,25 @@ function renderOutline(graph: CodeGraph, file: string, root: string): string {
 		if (!rendered.has(s.id)) render(s, 0);
 	}
 
-	return [`**${displayPath(file, root)}** — ${syms.length} symbol(s)`, "", ...lines].join("\n");
+	const text = [`**${displayPath(file, root)}** — ${syms.length} symbol(s)`, "", ...lines].join("\n");
+	return { text: capOutput(text), outline: syms.map((s) => symbolRef(s, root)) };
 }
 
-function renderFileQuery(graph: CodeGraph, query: string, root: string): string | null {
+function renderFileQuery(graph: CodeGraph, query: string, root: string) {
 	const files = findFiles(graph, query);
 	if (files.length === 0) return null;
-	if (files.length === 1) return capOutput(renderOutline(graph, files[0], root));
+	if (files.length === 1) return renderOutline(graph, files[0], root);
 	const list = files.slice(0, 20).map((f) => `- ${displayPath(f, root)}`).join("\n");
 	const more = files.length > 20 ? `\n- … +${files.length - 20} more` : "";
-	return `"${query}" matches ${files.length} files — narrow the path:\n${list}${more}`;
+	return { text: `"${query}" matches ${files.length} files — narrow the path:\n${list}${more}` };
 }
 
-async function renderResolved(graph: CodeGraph, res: ResolvedSymbol, scope: Scope, languageId: string, root: string, mode: UsagesMode): Promise<string> {
+async function renderResolved(graph: CodeGraph, res: ResolvedSymbol, scope: Scope, languageId: string, root: string, mode: UsagesMode) {
 	const { primary, others, tier, outOfScope } = res;
 	const tierNote = tier === 1 ? " (case-insensitive match)" : tier === 2 ? " (substring match)" : "";
 	const scopeNote = outOfScope ? ` (outside scope "${scope}")` : "";
-	const body = await renderSymbol(graph, primary, languageId, root, scope, mode);
+	const result = await renderSymbol(graph, primary, languageId, root, scope, mode);
+	const body = result.text;
 	const note = [tierNote, scopeNote].filter(Boolean).join("");
 	const sections = [note ? `${body}\n${note}` : body];
 
@@ -383,7 +406,12 @@ async function renderResolved(graph: CodeGraph, res: ResolvedSymbol, scope: Scop
 		const more = others.length > MAX_OTHER_MATCHES ? `\n- … +${others.length - MAX_OTHER_MATCHES} more` : "";
 		sections.push(`Other matches:\n${lines.join("\n")}${more}`);
 	}
-	return capOutput(sections.join("\n\n"));
+	return {
+		...result,
+		text: capOutput(sections.join("\n\n")),
+		match: ["exact", "case-insensitive", "substring"][tier],
+		outOfScope,
+	};
 }
 
 const LOCATION_RE = /^(.+?):(\d+)(?:-(\d+)|:(\d+))?$/;
@@ -410,17 +438,17 @@ function looksLikeFile(target: string): boolean {
 	return target.includes("/") || SOURCE_FILE_RE.test(target);
 }
 
-async function renderLocation(graph: CodeGraph, loc: LocationQuery, scope: Scope, languageId: string, root: string, mode: UsagesMode): Promise<string> {
+async function renderLocation(graph: CodeGraph, loc: LocationQuery, scope: Scope, languageId: string, root: string, mode: UsagesMode) {
 	const span: LineSpan = { startLine: loc.startLine, endLine: loc.endLine };
 	let file: string;
 	let within: LineSpan | undefined;
 
 	if (looksLikeFile(loc.target)) {
 		const files = findFiles(graph, loc.target);
-		if (files.length === 0) return `No indexed file matches "${loc.target}".`;
+		if (files.length === 0) return { text: `No indexed file matches "${loc.target}".` };
 		if (files.length > 1) {
 			const hits = files.filter((f) => locateCallable(graph, f, span) !== null);
-			if (hits.length !== 1) return `"${loc.target}" matches ${files.length} files — narrow the path.`;
+			if (hits.length !== 1) return { text: `"${loc.target}" matches ${files.length} files — narrow the path.` };
 			file = hits[0];
 		} else {
 			file = files[0];
@@ -437,9 +465,9 @@ async function renderLocation(graph: CodeGraph, loc: LocationQuery, scope: Scope
 			if (files.length === 1) {
 				file = files[0];
 			} else if (files.length > 1) {
-				return `"${loc.target}" matches ${files.length} files — narrow the path.`;
+				return { text: `"${loc.target}" matches ${files.length} files — narrow the path.` };
 			} else {
-				return `No indexed symbol or file matches "${loc.target}".`;
+				return { text: `No indexed symbol or file matches "${loc.target}".` };
 			}
 		}
 	}
@@ -447,18 +475,23 @@ async function renderLocation(graph: CodeGraph, loc: LocationQuery, scope: Scope
 	const sym = locateCallable(graph, file, span, within);
 	if (!sym) {
 		const where = loc.endLine > loc.startLine ? `lines ${loc.startLine}-${loc.endLine}` : `line ${loc.startLine}`;
-		return `${where} of ${displayPath(file, root)} is not inside a method/function — location queries resolve only lines inside methods. Use code(<Class>) for class-level output or code(<file>) for a file outline.`;
+		return { text: `${where} of ${displayPath(file, root)} is not inside a method/function — location queries resolve only lines inside methods. Use code(<Class>) for class-level output or code(<file>) for a file outline.` };
 	}
-	return capOutput(await renderSymbol(graph, sym, languageId, root, scope, mode));
+	const result = await renderSymbol(graph, sym, languageId, root, scope, mode);
+	return { ...result, text: capOutput(result.text) };
 }
 
 /** Resolve a symbol or file to a single read-equivalent text block. */
 export async function explore(root: string, query: string, scope: Scope = "all", mode: UsagesMode = "summary"): Promise<string> {
+	return (await exploreResult(root, query, scope, mode)).text;
+}
+
+export async function exploreResult(root: string, query: string, scope: Scope = "all", mode: UsagesMode = "summary") {
 	const resolved = path.resolve(root);
 	const { factory, languageId } = detectLanguage(resolved);
 	const graph = await getGraph(resolved, factory);
 	const q = query.trim().replace(/^@/, "");
-	if (!q) return "(empty query)";
+	if (!q) return { text: "(empty query)" };
 
 	if (!/\s/.test(q)) {
 		const loc = parseLocation(q);
@@ -470,7 +503,7 @@ export async function explore(root: string, query: string, scope: Scope = "all",
 	const fileOut = renderFileQuery(graph, q, resolved);
 	if (fileOut) return fileOut;
 
-	return `No indexed symbol or file matches "${q}".`;
+	return { text: `No indexed symbol or file matches "${q}".` };
 }
 
 export interface SearchParams {

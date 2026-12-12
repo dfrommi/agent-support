@@ -37,6 +37,23 @@ aliases when available. Pass `nextOffset` as `offset` to continue the same
 search (40 matches per page). Pages reflect the live index; finish paging
 before editing the project.
 
+In codemode, `tools.code({ query })` returns an object, not the Markdown
+string. Use `.text` for the direct-tool view, `.outline` for files, and
+`.symbol`, `.members`, `.callees`, `.implementations` and `.usages` for
+declarations. A miss returns only `.text`. Check `.match` and `.outOfScope`
+for fuzzy name resolution. A failed relationship lookup is absent with
+a reason in `.errors`, not an empty list. Tool execution failures reject.
+
+```js
+const result = await tools.code({ query: "UserService.findUser", usages: "full" });
+if (!result.usages) return result.errors ?? result.text;
+return [...new Set(result.usages.map(u => u.file))];
+```
+
+By default, `usages` is a ranked sample of groups with occurrence counts.
+`usageCount` counts all occurrences. Pass `usages: "full"` for individual
+sites, even when the displayed text reaches its length limit.
+
 The graph is warmed at session start and kept fresh via mtime invalidation;
 usages are always live from LSP.
 

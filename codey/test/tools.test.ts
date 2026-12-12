@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import { after, before, test } from "node:test";
 import { Value } from "typebox/value";
-import type { ExtensionAPI, ExtensionContext, ToolDefinition } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionToolContext, ToolDefinition } from "@earendil-works/pi-coding-agent";
 import register from "../index.ts";
 import type { Symbol } from "../lib/model.ts";
 import { getGraph, resetGraphs } from "../lib/session.ts";
@@ -22,15 +22,23 @@ function declaration(name: string, line: number, end = line): Symbol {
 
 const items = Array.from({ length: 43 }, (_, i) => declaration("item" + i, 100 + i));
 
+const user: Symbol = { ...declaration("User", 2, 5), kind: "struct" };
+const constructor: Symbol = { ...declaration("User", 8, 10), kind: "constructor", containerName: "User", id: "ctor" };
+const greet: Symbol = { ...declaration("greet", 12, 14), kind: "method", containerName: "User" };
+const format = declaration("format_message", 18, 21);
+
 before(async () => {
 	// Seed the session cache so the actual extension runs without starting a language server.
 	await getGraph(cwd, async () => ({
 		languageId: "rust",
 		discoverSourceFiles: async () => [file],
-		indexSymbols: async () => items,
-		findUsages: async () => [],
+		indexSymbols: async () => [...items, user, constructor, greet, format],
+		findUsages: async (s) => {
+			if (s === constructor) throw new Error("offline");
+			return s === format ? [greet.location, greet.location] : [];
+		},
 		implementations: async () => [],
-		callees: async () => [],
+		callees: async (s) => s === greet ? [format] : [],
 		close: async () => {},
 	}));
 	register({
@@ -45,9 +53,9 @@ after(resetGraphs);
 
 async function call(name: string, args: Record<string, unknown>, root = cwd) {
 	const tool = tools.get(name)!;
-	const result = await tool.execute("test", args, undefined, undefined, { cwd: root } as ExtensionContext);
+	const result = await tool.execute("test", args, undefined, undefined, { cwd: root } as ExtensionToolContext);
 	const data = JSON.parse(JSON.stringify(result.structuredContent));
-	assert.ok(Value.Check(tool.outputSchema!, data));
+	assert.equal(Value.Check(tool.outputSchema!, data), true);
 	const content = result.content[0];
 	assert.equal(content.type, "text");
 	return { text: content.text, data };
@@ -75,5 +83,41 @@ test("a miss is a successful empty page, not an infrastructure failure", async (
 	const { data, text } = await call("code_search", args);
 	assert.deepEqual(data, { total: 0, matches: [] });
 	assert.match(text, /No symbols/);
-	await assert.rejects(call("code_search", args, import.meta.dirname), /project|language|Cargo/);
+await assert.rejects(call("code_search", args, import.meta.dirname), /project|language|Cargo/);
+});
+
+test("code links a declaration to its callers and preserves full vs grouped usage counts", async () => {
+	const { data, text } = await call("code", { query: "format_message" });
+	assert.equal(data.text, text);
+	assert.match(text, /User.greet/);
+	assert.equal(data.symbol.file, "src/lib.rs");
+	assert.equal(data.match, "exact");
+	assert.equal(data.usageCount, 2);
+	assert.deepEqual(data.usages, [{ file: "src/lib.rs", line: 12, column: 1, name: "User.greet", kind: "method", count: 2 }]);
+	const full = await call("code", { query: "format_message", usages: "full" });
+	assert.equal(full.data.usages.length, 2);
+	assert.equal(full.data.usages[0].count, 1);
+	const caller = await call("code", { query: "src/lib.rs:13" });
+	assert.equal(caller.data.symbol.name, "greet");
+	assert.deepEqual(caller.data.callees, [data.symbol]);
+});
+
+test("file outlines terminate even for constructors named after their type", async () => {
+	const { data } = await call("code", { query: "src/lib.rs" });
+	assert.equal(data.outline.length, items.length + 4);
+	assert.equal(data.outline[1].kind, "constructor");
+	const type = await call("code", { query: "User" });
+	assert.equal(type.data.members.length, 2);
+});
+
+test("missing references, empty references and unavailable references remain distinct", async () => {
+	const missing = await call("code", { query: "nonexistent" });
+	assert.equal(missing.data.symbol, undefined);
+	const empty = await call("code", { query: "greet" });
+	assert.deepEqual(empty.data.usages, []);
+	const offline = await call("code", { query: "src/lib.rs:9" });
+	assert.equal(offline.data.errors.usages, "offline");
+	assert.equal(offline.data.usages, undefined);
+	assert.equal(offline.data.usageCount, undefined);
+	await assert.rejects(call("code", { query: "greet" }, import.meta.dirname), /project|language|Cargo/);
 });

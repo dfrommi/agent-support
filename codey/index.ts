@@ -3,10 +3,8 @@ import path from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { getGraph, resetGraphs } from "./lib/session.ts";
-
-import type { Scope } from "./lib/scope.ts";
 import { detectLanguage } from "./languages/detect.ts";
-import { explore, searchPage, type UsagesMode } from "./render.ts";
+import { exploreResult, searchPage } from "./render.ts";
 
 const ROOT_MARKER_FILES = ["Cargo.toml", "pom.xml", "build.gradle", "build.gradle.kts"];
 
@@ -78,13 +76,29 @@ export default function codeGraphExtension(pi: ExtensionAPI) {
 					scope: Type.Optional(Type.Union([Type.Literal("main"), Type.Literal("test"), Type.Literal("all")], { description: "main/test/all; default all." })),
 					usages: Type.Optional(Type.Union([Type.Literal("summary"), Type.Literal("full")], { description: "summary (default) shows a ranked sample of callers/usages; full lists every call site." })),
 				}),
+				outputSchema: Type.Object({
+					text: Type.String(),
+					symbol: Type.Optional(symbolRefType),
+					match: Type.Optional(Type.String()),
+					outOfScope: Type.Optional(Type.Boolean()),
+					outline: Type.Optional(Type.Array(symbolRefType)),
+					members: Type.Optional(Type.Array(symbolRefType)),
+					callees: Type.Optional(Type.Array(symbolRefType)),
+					implementations: Type.Optional(Type.Array(symbolRefType)),
+					usageCount: Type.Optional(Type.Integer()),
+					usages: Type.Optional(Type.Array(Type.Object({
+						file: Type.String(), line: Type.Integer(), column: Type.Integer(),
+						name: Type.Optional(Type.String()), kind: Type.Optional(Type.String()), count: Type.Integer(),
+					}))),
+					errors: Type.Optional(Type.Object({
+						callees: Type.Optional(Type.String()),
+						implementations: Type.Optional(Type.String()),
+						usages: Type.Optional(Type.String()),
+					})),
+				}),
 				execute: async (_toolCallId, params, _signal, _onUpdate, ctx) => {
-					try {
-						const text = await explore(ctx.cwd, params.query as string, (params.scope as Scope) ?? "all", (params.usages as UsagesMode | undefined) ?? "summary");
-						return { content: [{ type: "text", text }], details: {} };
-					} catch (e) {
-						return { content: [{ type: "text", text: `Error: ${(e as Error).message}` }], details: {} };
-					}
+					const result = await exploreResult(ctx.cwd, params.query, params.scope, params.usages);
+					return { content: [{ type: "text", text: result.text }], structuredContent: result, details: {} };
 				},
 			});
 
