@@ -15,7 +15,14 @@ function session() {
 	);
 
 	return async (id?: string, selectedTools = ["read", "edit", "codemode", "load_skill"]) => {
-		const options = {
+const options: BeforeAgentStartEvent["systemPromptOptions"] = {
+			cwd: process.cwd(),
+			hiddenTools: [],
+			toolSnippets: {},
+			promptGuidelines: [],
+			appendSystemPrompt: "",
+			contextFiles: [],
+			skills: [],
 			selectedTools,
 			sections: { project: "keep me" },
 			toolGuidelines: {
@@ -23,7 +30,7 @@ function session() {
 				edit: ["Guard edits"],
 				codemode: ["Use codemode to batch independent calls."],
 			},
-		} as BeforeAgentStartEvent["systemPromptOptions"];
+		};
 		await start({ systemPromptOptions: options } as BeforeAgentStartEvent, { model: id ? { id } : undefined } as ExtensionContext);
 		return options;
 	};

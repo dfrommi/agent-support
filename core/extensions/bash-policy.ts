@@ -3,7 +3,7 @@
  * - Rewrites the bash tool prompt to prefer gitignore-aware binaries.
  * - Blocks bash commands that invoke find or grep.
  */
-import { createBashTool, isToolCallEventType, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { createBashToolDefinition, isToolCallEventType, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { parse } from "unbash";
 
 /** Word-boundary-safe swap so "finding"/"grepping" are never rewritten. */
@@ -71,7 +71,7 @@ export default function bashPolicy(pi: ExtensionAPI) {
 	});
 
 	pi.on("session_start", (_event, ctx) => {
-		const bash = createBashTool(ctx.cwd);
+		const bash = createBashToolDefinition(ctx.cwd);
 		pi.registerTool({
 			...bash,
 			promptSnippet: bash.promptSnippet ? swapCommandNames(bash.promptSnippet) : bash.promptSnippet,
