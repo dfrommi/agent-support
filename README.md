@@ -18,6 +18,28 @@ Most tasks don't go the full distance. Very simple tasks or analysis uses none o
 For more complex tasks, a more capable model is used to `discuss` and `refine`. Implementation then switches to a smaller one.
 If the conversation grows, skill `task-handoff` creates a handoff for a new conversation tailored to this process.
 
+## Agent environment
+
+The core extension selects guidance on each run. `gpt-6.3-astra` uses
+`system-sections/profiles/autonomous.md`. Luna and unrecognized models use
+`guided.md`. The numbered sections, project instructions, tools and Bash
+policy are shared. Switch models between prompts; no restart is needed.
+
+Use `job` for a long Bash check when there is independent work to do.
+Start with `{ action: "start", command: "cargo test" }`, then
+`{ action: "wait", id }` for the final status and output tail. `status`
+does not wait; `cancel` stops a running command. Jobs run through Pi's
+Bash hooks, not a second shell implementation. Timeout: 600 seconds by
+default, up to 3600. At most three run at once; eight are retained, with
+completed jobs evicted first. Reloading or leaving a session cancels its
+jobs. A completion notification does not start a model turn.
+
+See [Codey](codey/README.md) for programmatic code queries. Compare tool
+use with `python3 scripts/analyze-sessions.py --model luna --only tools`.
+Counts separate direct calls and nested calls, including those from
+codemode. Pi records a background Bash call as unfinished if the start
+tool returned before it finished. Collect the result with `wait`.
+
 ## Thirdparty Pi Packages
 
 ```bash
