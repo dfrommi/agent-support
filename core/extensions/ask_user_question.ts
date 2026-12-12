@@ -85,11 +85,8 @@ export default function ask_user_question(pi: ExtensionAPI) {
         label: "Ask User Question",
         description:
             "Ask the user up to 4 structured questions with 2-4 predefined options. Each question also includes a free-text 'Type something.' option.",
-        promptGuidelines: [
-            "Use `ask_user_question` whenever presenting options or asking the user to make a choice — prefer it over prose.", // was: "Use ask_user_question for clarification instead of open-ended questions in prose."
-            "Group up to 4 **independent** questions into one `ask_user_question` call. Never group questions where one question depends on the answer of another. Keep options meaningfully different.",
-            "When you have a clear preference, mark **exactly one** option with `recommended: true` and place it first in the options array.",
-            "Every `ask_user_question` question automatically includes a free-text 'Type something.' option — don't add your own free-text field."
+promptGuidelines: [
+            "Use ask_user_question for user choices. Group only independent questions. Put a clear recommendation first and mark only it recommended. Free text is automatic.",
         ],
         parameters: QuestionnaireParams,
 

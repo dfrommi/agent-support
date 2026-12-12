@@ -54,17 +54,10 @@ export default function codeGraphExtension(pi: ExtensionAPI) {
 				label: "Code",
 				description:
 					"One call for a symbol, file, or location: returns source/members, Callees (what it calls), Callers/Usages (who calls it), and Implementations/Subclasses/Overrides. " +
-					"Callers/Usages render as a ranked sample by default; pass usages='full' for the complete list. " +
-					"Prefer over rg+read when you know a name or line.",
+					"Callers/Usages render as a ranked sample by default; pass usages='full' for the complete list.",
 				promptSnippet: "Look up a symbol, file, or location: source + members + callees + callers + implementations in one call",
-				promptGuidelines: [
-					"Use code(name) whenever you know a symbol name (from a file, an rg hit, or a stack trace) — it returns body/members plus Callees, Callers, and Overrides in one call.",
-					"Use code('Container.member') to resolve straight to a member when a bare name is ambiguous (Rust `Container::member` works too).",
-					"Use code(file:line) or code(Class:line) to zoom from a listing to the enclosing method's body + Callees + Callers; prefer code over read().",
-					"Use code(file) to outline a file's symbols instead of reading the whole file.",
-					"Read code's Callees / Callers / Implementations sections for 'what X calls', 'who calls X', and 'who implements/overrides X'.",
-					"code() summarizes callers/usages to a ranked sample by default; pass usages='full' when you need every call site.",
-					"Discover unknown names with code_search first; use rg only for literal text, regex, config, comments, and unindexed/generated files.",
+promptGuidelines: [
+					"Prefer code for indexed symbols, file outlines, and file:line lookups. Qualify ambiguous names with Container.member or Type::member.",
 				],
 				parameters: Type.Object({
 					query: Type.String({
@@ -89,12 +82,9 @@ export default function codeGraphExtension(pi: ExtensionAPI) {
 				description:
 					"Find symbols by name substring. Optional includeKinds/excludeKinds, path glob, and scope. " +
 					"Returns ranked matches with kind, container, file:line, signature. Use to discover a name, then call code(name).",
-				promptSnippet: "Find symbol names by substring + kind/path/scope filters (use before code())",
-				promptGuidelines: [
-					"Use code_search to discover a symbol name you don't know yet; it searches indexed names (including Container.member) and returns kind + file:line. Then call code(name) for source, members, and usages.",
-					"code_search substrings are OR'd and case-insensitive: start with one substring, add more only to widen.",
-					"Narrow large code_search results with includeKinds/excludeKinds, a path glob, or scope instead of reading every hit.",
-					"code_search covers symbol names only; use rg for literal text, regex, config, comments, and unindexed/generated files.",
+				promptSnippet: "Discover symbols by substring, kind, path, or scope",
+promptGuidelines: [
+					"Prefer code_search to discover indexed symbols. Use rg for literals, patterns, and unindexed files.",
 				],
 				parameters: Type.Object({
 					substrings: Type.Array(Type.String(), {
