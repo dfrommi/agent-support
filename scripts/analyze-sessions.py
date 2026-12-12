@@ -15,7 +15,7 @@ Usage:
 
 Filters:
     --project SUBSTR   only sessions whose cwd contains SUBSTR (repeatable)
-    --model SUBSTR     only assistant messages from models matching SUBSTR
+    --model SUBSTR     matching assistant messages and results of their tool calls
     --since DATE       only sessions started on/after DATE (YYYY-MM-DD)
     --until DATE       only sessions started before DATE (YYYY-MM-DD)
 
@@ -71,6 +71,24 @@ def paths_in(arguments):
     return out
 
 
+def selected_messages(entries, model_filter):
+    """Match results by caller, not by the model active at the time of the result."""
+    call_ids = set()
+    for entry in entries:
+        if entry.get("type") != "message":
+            continue
+        msg = entry.get("message") or {}
+        if not model_filter:
+            yield msg
+        elif msg.get("role") == "assistant" and model_filter in (msg.get("model") or ""):
+            for block in msg.get("content") or []:
+                if isinstance(block, dict) and block.get("type") == "toolCall" and block.get("id"):
+                    call_ids.add(block["id"])
+            yield msg
+        elif msg.get("role") == "toolResult" and msg.get("toolCallId") in call_ids:
+            yield msg
+
+
 def collect(files, args):
     agg = {
         "sessions": 0,
@@ -81,6 +99,7 @@ def collect(files, args):
         "by_model": collections.defaultdict(lambda: {"tokens": 0, "cost": 0.0, "messages": 0}),
         "tool_calls": collections.Counter(),
         "tool_errors": collections.Counter(),
+        "tool_chars": collections.Counter(),
         "reads_by_ext": collections.Counter(),
         "ranged_reads": collections.Counter(),
         "full_reads": collections.Counter(),
@@ -109,15 +128,15 @@ def collect(files, args):
         agg["session_files"] += 1
         s_cost, s_tokens, s_calls = 0.0, 0, 0
 
-        for entry in entries:
-            if entry.get("type") != "message":
-                continue
-            msg = entry.get("message") or {}
-            agg["messages"] += 1
+        messages = list(selected_messages(entries, args.model))
+        if args.model and not messages:
+            continue
+        agg["messages"] += len(messages)
+        for msg in messages:
 
             usage = msg.get("usage")
             model = msg.get("model") or "?"
-            if usage and (not args.model or args.model in model):
+            if usage:
                 for key in ("input", "output", "cacheRead", "cacheWrite", "reasoning"):
                     agg["usage"][key] += usage.get(key) or 0
                 total = usage.get("totalTokens") or 0
@@ -133,6 +152,10 @@ def collect(files, args):
 
             if msg.get("role") == "toolResult":
                 name = msg.get("toolName") or "?"
+                agg["tool_chars"][name] += sum(
+                    len(block.get("text") or "") for block in msg.get("content") or []
+                    if isinstance(block, dict) and block.get("type") == "text"
+                )
                 if msg.get("isError"):
                     agg["tool_errors"][name] += 1
 
@@ -214,10 +237,11 @@ def report(agg, args):
     if "tools" in want and agg["tool_calls"]:
         total = sum(agg["tool_calls"].values())
         print(f"\n=== tool calls  ({total:,} total, {sum(agg['tool_errors'].values()):,} errors)")
-        print(f"  {'tool':<20} {'calls':>7} {'errors':>7}  {'rate':>6}")
+        print(f"  {'tool':<20} {'calls':>7} {'errors':>7}  {'rate':>6}  {'text chars':>12}  {'chars/call':>10}")
         for name, n in agg["tool_calls"].most_common(top):
             err = agg["tool_errors"][name]
-            print(f"  {name:<20} {n:>7,} {err:>7,}  {100 * err / n:>5.1f}%")
+            chars = agg["tool_chars"][name]
+            print(f"  {name:<20} {n:>7,} {err:>7,}  {100 * err / n:>5.1f}%  {chars:>12,}  {chars // n:>10,}")
 
     if "files" in want and agg["reads_by_ext"]:
         print(f"\n=== file access by extension")
