@@ -14,22 +14,20 @@ function session() {
 		() => ({ enforcePolicy() {}, filterDisabledNames: (names: string[]) => names }) as ToolCatalog,
 	);
 
-	return async (id?: string, selectedTools = ["read", "edit", "codemode", "load_skill"]) => {
-const options: BeforeAgentStartEvent["systemPromptOptions"] = {
+	const tools = ["bash", "read", "edit", "write", "undo", "codemode", "code", "code_search", "ask_user_question", "load_skill", "new_tool"];
+	return async (id?: string, overrides: Partial<BeforeAgentStartEvent["systemPromptOptions"]> = {}) => {
+		const options: BeforeAgentStartEvent["systemPromptOptions"] = {
 			cwd: process.cwd(),
 			hiddenTools: [],
 			toolSnippets: {},
-			promptGuidelines: [],
+			promptGuidelines: ["Shared non-tool rule"],
 			appendSystemPrompt: "",
 			contextFiles: [],
 			skills: [],
-			selectedTools,
+			selectedTools: tools,
 			sections: { project: "keep me" },
-			toolGuidelines: {
-				read: ["Use read to examine files instead of cat or sed.", "Custom rule"],
-				edit: ["Guard edits"],
-				codemode: ["Use codemode to batch independent calls."],
-			},
+			toolGuidelines: Object.fromEntries(tools.map(name => [name, [`Guidance from [${name}]`]])),
+			...overrides,
 		};
 		await start({ systemPromptOptions: options } as BeforeAgentStartEvent, { model: id ? { id } : undefined } as ExtensionContext);
 		return options;
@@ -42,20 +40,46 @@ test("switching models in one session changes guidance without changing tools or
 	const autonomous = await start("gpt-6.3-astra");
 	assert.notEqual(guided.sections.execution, autonomous.sections.execution);
 	assert.deepEqual(autonomous.selectedTools, guided.selectedTools);
-	assert.deepEqual(autonomous.toolGuidelines.read, ["Custom rule"]);
-	assert.deepEqual(autonomous.toolGuidelines.codemode, []);
-	assert.deepEqual(autonomous.toolGuidelines.edit, ["Guard edits"]);
+	assert.deepEqual(autonomous.toolGuidelines, guided.toolGuidelines);
+	for (const name of ["read", "edit", "write", "undo", "codemode"]) {
+		assert.ok(guided.sections.rules.includes(`Guidance from [${name}]`));
+		assert.ok(!autonomous.sections.rules.includes(`Guidance from [${name}]`));
+	}
+	for (const { sections, toolGuidelines } of [autonomous, guided]) {
+		for (const name of ["code", "code_search", "ask_user_question"]) {
+			assert.ok(sections.rules.includes(`Guidance from [${name}]`));
+		}
+		assert.match(sections.rules, /Shared non-tool rule/);
+		assert.doesNotMatch(sections.rules, /new_tool/);
+		assert.deepEqual(toolGuidelines.new_tool, ["Guidance from [new_tool]"]);
+		assert.match(sections.rules, /api\(/);
+	}
 	assert.equal(autonomous.sections.project, "keep me");
 	assert.match(autonomous.sections["tool-use"], /MUST use `fd` and `rg`/);
 	assert.match(guided.sections.docs, /load the `pi-context` skill/);
-	assert.equal(guided.toolGuidelines.read.length, 2);
 	assert.deepEqual(await start("gpt-6-luna"), guided);
 	assert.deepEqual(await start("unknown"), guided);
 	assert.deepEqual(await start(), guided);
 });
 
+test("omit hidden and inactive tools, including the discovery hint without codemode", async () => {
+	const { sections } = await session()("gpt-6-luna", {
+		selectedTools: ["edit", "code", "new_tool"],
+		hiddenTools: ["edit"],
+	});
+	assert.match(sections.rules, /\[code\]/);
+	assert.doesNotMatch(sections.rules, /\[edit\]|\[code_search\]|api\(/);
+});
+
+test("respect a custom prompt or an explicit rules section from another extension", async () => {
+	const start = session();
+	assert.equal((await start("gpt-6-luna", { customPrompt: "custom" })).sections.rules, undefined);
+	const { sections } = await start("gpt-6.3-astra", { sections: { rules: "already supplied" } });
+	assert.equal(sections.rules, "already supplied");
+});
+
 test("Pi docs remain reachable without the skill tool", async () => {
-	const { sections } = await session()("gpt-6-luna", ["read"]);
+	const { sections } = await session()("gpt-6-luna", { selectedTools: ["read"] });
 	const file = sections.docs.match(/read `([^`]+)`/)?.[1];
 	assert.ok(file && existsSync(file), sections.docs);
 });

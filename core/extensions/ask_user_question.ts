@@ -85,7 +85,7 @@ export default function ask_user_question(pi: ExtensionAPI) {
         label: "Ask User Question",
         description:
             "Ask the user up to 4 structured questions with 2-4 predefined options. Each question also includes a free-text 'Type something.' option.",
-promptGuidelines: [
+        promptGuidelines: [
             "Use ask_user_question for user choices. Group only independent questions. Put a clear recommendation first and mark only it recommended. Free text is automatic.",
         ],
         parameters: QuestionnaireParams,

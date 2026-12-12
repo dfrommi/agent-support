@@ -25,6 +25,14 @@ The core extension selects guidance on each run. `gpt-6.3-astra` uses
 `guided.md`. The numbered sections, project instructions, tools and Bash
 policy are shared. Switch models between prompts; no restart is needed.
 
+`core/extensions/agent-context/prompt/system-prompt.ts` selects which visible
+tools contribute guidelines to Pi's default `<rules>` section. Both profiles
+include Codey and user choices. Guided also includes the file tools and
+codemode. New tools keep their descriptions and schemas, but their rules
+are opt-in. Inspect a callable tool's original guidance with
+`return await api("tool_name")` in codemode. This affects prompt text only,
+not tool access, edit safeguards or command blocking.
+
 Use `job` for a long Bash check when there is independent work to do.
 Start with `{ action: "start", command: "cargo test" }`, then
 `{ action: "wait", id }` for the final status and output tail. `status`

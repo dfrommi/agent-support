@@ -1,7 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { BeforeAgentStartEvent, ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import type { SkillCatalog } from "../skills/skill-catalog.ts";
 import { renderAvailableSkills } from "../skills/skill-renderer.ts";
 import type { ToolCatalog } from "../tools/tool-catalog.ts";
@@ -9,7 +9,31 @@ import type { ToolCatalog } from "../tools/tool-catalog.ts";
 const EXTENSION_DIR = fileURLToPath(new URL("..", import.meta.url));
 const SYSTEM_SECTIONS_DIR = path.resolve(EXTENSION_DIR, "../../../system-sections");
 
-async function loadSystemPromptSections(profile: "guided" | "autonomous"): Promise<Record<string, string>> {
+type Profile = "guided" | "autonomous";
+type PromptOptions = BeforeAgentStartEvent["systemPromptOptions"];
+
+// Opt tool authors into the always-loaded rules by name, never by matching their wording.
+const shared = ["code", "code_search", "ask_user_question"];
+const guidanceTools = {
+	autonomous: shared,
+	guided: [...shared, "read", "edit", "write", "undo", "codemode"],
+};
+
+function renderRules(options: PromptOptions, profile: Profile): string {
+	const rules = new Set(["Preserve existing user changes."]);
+	const visible = options.selectedTools.filter(name => !options.hiddenTools.includes(name));
+	for (const name of visible) {
+		if (!guidanceTools[profile].includes(name)) continue;
+		for (const rule of options.toolGuidelines[name] ?? []) rules.add(rule.trim());
+	}
+	if (visible.includes("codemode")) {
+		rules.add('For unfamiliar tools, `await api("tool_name")` in codemode shows their original guidance.');
+	}
+	for (const rule of options.promptGuidelines) rules.add(rule.trim());
+	return [...rules].filter(Boolean).map(rule => `- ${rule}`).join("\n");
+}
+
+async function loadSystemPromptSections(profile: Profile): Promise<Record<string, string>> {
 	const files = await readdir(SYSTEM_SECTIONS_DIR, { withFileTypes: true });
 	const markdownFiles = files
 		.filter((file) => file.isFile() && file.name.endsWith(".md"))
@@ -49,12 +73,10 @@ export default function registerSystemPrompt(
 		);
 		Object.assign(options.sections, sections);
 
-		// Keep the editor's safeguards and any custom rules; relax only Pi's routing hints.
-		if (profile === "autonomous") {
-			for (const [tool, prefix] of [["read", "Use read to examine files"], ["codemode", "Use codemode to batch"]]) {
-				const rules = options.toolGuidelines[tool];
-				if (rules) options.toolGuidelines[tool] = rules.filter((rule) => !rule.startsWith(prefix));
-			}
+		// Replace Pi's default rules, including its hard-coded suggestion to use find.
+		// Leave tool metadata intact for codemode discovery and later model switches.
+		if (!options.customPrompt && !options.sections.rules) {
+			options.sections.rules = renderRules(options, profile);
 		}
 
 		// Use Pi's built-in skills only as slash commands; publish this extension's curated list.
