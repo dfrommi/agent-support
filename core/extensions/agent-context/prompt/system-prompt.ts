@@ -35,21 +35,28 @@ function renderRules(options: PromptOptions): string {
 	return [...rules].filter(Boolean).map(rule => `- ${rule}`).join("\n");
 }
 
-async function loadSystemPromptSections(profile: Profile): Promise<Record<string, string>> {
-	const files = await readdir(SYSTEM_SECTIONS_DIR, { withFileTypes: true });
-	const markdownFiles = files
-		.filter((file) => file.isFile() && file.name.endsWith(".md"))
-		.sort((a, b) => a.name.localeCompare(b.name));
-	const sections: Record<string, string> = {};
-
-	for (const file of markdownFiles) {
-		const match = /^\d+_([a-z][a-z0-9_-]*)\.md$/.exec(file.name);
-		if (!match) throw new Error(`Invalid system section filename: ${file.name}`);
-		sections[match[1]] = (await readFile(path.join(SYSTEM_SECTIONS_DIR, file.name), "utf8")).trim();
+export function selectSectionFiles(files: string[], profile: Profile): Map<string, string> {
+	const selected = new Map<string, string>();
+	for (const file of files.toSorted((a, b) => path.basename(a).localeCompare(path.basename(b)))) {
+		const match = /^\d+_([a-z][a-z0-9_-]*)(?:\.(guided|autonomous))?\.md$/.exec(path.basename(file));
+		if (!match) throw new Error(`Invalid system section filename: ${file}`);
+		const [, name, variant] = match;
+		if (variant === profile || (!variant && !selected.has(name))) selected.set(name, file);
 	}
+	return selected;
+}
 
-	sections.execution = (await readFile(path.join(SYSTEM_SECTIONS_DIR, "profiles", profile + ".md"), "utf8")).trim();
-
+async function loadSystemPromptSections(profile: Profile): Promise<Record<string, string>> {
+	const files: string[] = [];
+	for (const dir of ["", "profiles"]) {
+		for (const file of await readdir(path.join(SYSTEM_SECTIONS_DIR, dir), { withFileTypes: true })) {
+			if (file.isFile() && file.name.endsWith(".md")) files.push(path.join(dir, file.name));
+		}
+	}
+	const sections: Record<string, string> = {};
+	for (const [name, file] of selectSectionFiles(files, profile)) {
+		sections[name] = (await readFile(path.join(SYSTEM_SECTIONS_DIR, file), "utf8")).trim();
+	}
 	return sections;
 }
 
@@ -68,11 +75,13 @@ export default function registerSystemPrompt(
 		// Choose at run start, not session start: planning and implementation can use different models.
 		const profile = ctx.model?.id === "gpt-6.3-astra" ? "autonomous" : "guided";
 		const sections = await loadSystemPromptSections(profile);
-		const useSkill = options.selectedTools.includes("load_skill") && getSkillCatalog().get("pi-context");
-		sections.docs = sections.docs.replace(
-			"{{PI_CONTEXT_REFERENCE}}",
-			useSkill ? "load the `pi-context` skill" : `read \`${path.resolve(EXTENSION_DIR, "../../skills/pi-context/SKILL.md")}\``,
-		);
+		if (sections.docs) {
+			const useSkill = options.selectedTools.includes("load_skill") && getSkillCatalog().get("pi-context");
+			sections.docs = sections.docs.replace(
+				"{{PI_CONTEXT_REFERENCE}}",
+				useSkill ? "load the `pi-context` skill" : `read \`${path.resolve(EXTENSION_DIR, "../../skills/pi-context/SKILL.md")}\``,
+			);
+		}
 		Object.assign(options.sections, sections);
 
 		// Replace Pi's default rules, including its hard-coded suggestion to use find.
@@ -83,6 +92,6 @@ export default function registerSystemPrompt(
 
 		// Use Pi's built-in skills only as slash commands; publish this extension's curated list.
 		options.skills = [];
-		options.sections.skills = renderAvailableSkills(getSkillCatalog().availableForModel());
+		options.sections.skills = sections.skills ?? renderAvailableSkills(getSkillCatalog().availableForModel());
 	});
 }

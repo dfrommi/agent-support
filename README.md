@@ -20,10 +20,14 @@ If the conversation grows, skill `task-handoff` creates a handoff for a new conv
 
 ## Agent environment
 
-The core extension selects guidance on each run. `gpt-6.3-astra` uses
-`system-sections/profiles/autonomous.md`. Luna and unrecognized models use
-`guided.md`. The numbered sections, project instructions, tools and Bash
-policy are shared. Switch models between prompts; no restart is needed.
+The core extension selects a profile on each run: `autonomous` for
+`gpt-6.3-astra`, `guided` for Luna and other or unknown models.
+
+Any numbered section in `system-sections/` can have a profile variant.
+For example, `profiles/02_role.guided.md` replaces `02_role.md` for guided
+runs only. Keep the same number and section name. Without a shared file,
+only profiles with a matching file get that section. Compare the two
+`profiles/07_execution.*.md` files for an example.
 
 `core/extensions/agent-context/prompt/system-prompt.ts` selects which visible
 tools contribute guidelines to Pi's default `<rules>` section. Both profiles

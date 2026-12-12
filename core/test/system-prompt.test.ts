@@ -2,9 +2,28 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import test from "node:test";
 import type { BeforeAgentStartEvent, ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import register from "../extensions/agent-context/prompt/system-prompt.ts";
+import register, { selectSectionFiles } from "../extensions/agent-context/prompt/system-prompt.ts";
 import type { SkillCatalog } from "../extensions/agent-context/skills/skill-catalog.ts";
 import type { ToolCatalog } from "../extensions/agent-context/tools/tool-catalog.ts";
+
+test("any section can have a profile override, a shared fallback, or just one profile", () => {
+	const files = [
+		"profiles/03_review.guided.md",
+		"profiles/02_role.autonomous.md",
+		"02_role.md",
+		"01_communication.md",
+	];
+	assert.deepEqual([...selectSectionFiles(files, "autonomous")], [
+		["communication", "01_communication.md"],
+		["role", "profiles/02_role.autonomous.md"],
+	]);
+	assert.deepEqual([...selectSectionFiles(files, "guided")], [
+		["communication", "01_communication.md"],
+		["role", "02_role.md"],
+		["review", "profiles/03_review.guided.md"],
+	]);
+	assert.throws(() => selectSectionFiles(["profiles/02_role.guied.md"], "guided"), /Invalid/);
+});
 
 function session() {
 	let start!: (event: BeforeAgentStartEvent, ctx: ExtensionContext) => Promise<void>;
