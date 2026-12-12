@@ -29,15 +29,15 @@ runs only. Keep the same number and section name. Without a shared file,
 only profiles with a matching file get that section. Compare the two
 `profiles/07_execution.*.md` files for an example.
 
-`core/extensions/agent-context/prompt/system-prompt.ts` selects which visible
-tools contribute guidelines to Pi's default `<rules>` section. Both profiles
-share the same tool policy. Codey and user choices contribute their own
-guidance. Short local hints cover edit scope, undo, batching and background
-checks. Guided adds workflow and recovery steps, not more tool restrictions.
-New tools keep their descriptions and schemas, but their rules are opt-in.
-Inspect a callable tool's original guidance with
-`return await api("tool_name")` in codemode. This affects prompt text only,
-not tool access, edit safeguards or command blocking.
+The two `profiles/08_rules.*.md` files replace Pi's default tool guidance.
+In these files, a line starting with "- `tool_name`:" is included only
+when that tool is visible. Keep each such bullet on one line. Other text
+applies unconditionally. Non-tool prompt guidelines are appended.
+
+New tools retain their descriptions and schemas. Add guidance to the
+Markdown files if needed. To inspect the original guidance for a callable
+tool, use `return await api("tool_name")` in codemode. Profile selection
+does not change tool access, edit safeguards or command blocking.
 
 Use `job` for a long Bash check when there is independent work to do.
 Start with `{ action: "start", command: "cargo test" }`, then

@@ -1,0 +1,5 @@
+- Preserve existing user changes.
+- `code`: Prefer for indexed symbols, file outlines and file:line lookups.
+- `code_search`: Prefer for discovering indexed symbols.
+- `ask_user_question`: Use for user choices. Group only independent questions. Put a clear recommendation first and mark only it recommended. Free text is automatic.
+- `codemode`: Use `await api("tool_name")` for unfamiliar tool guidance.

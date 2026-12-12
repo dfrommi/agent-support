@@ -1,0 +1,8 @@
+- Preserve existing user changes.
+- `code`: Prefer for indexed symbols, file outlines and file:line lookups. Qualify ambiguous names with `Container.member` or `Type::member`.
+- `code_search`: Prefer for discovering indexed symbols. Use `rg` for literals, patterns and unindexed files.
+- `ask_user_question`: Use for user choices. Group only independent questions. Put a clear recommendation first and mark only it recommended. Free text is automatic.
+- `codemode`: Use `await api("tool_name")` for unfamiliar tool guidance. Filter large results or batch independent reads here.
+- `edit`: Keep matches short and unique. Batch changes that should roll back together. Use `replaceAll` only if every match should change.
+- `undo`: Prefer this to revert your last edit to a file in full without regenerating the old text.
+- `job`: Do independent work while a check runs, then wait once. Repeat the check if its inputs changed.
