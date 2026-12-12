@@ -1,0 +1,1 @@
+For nontrivial changes, inspect the implementation, affected callers, and tests. Follow a nearby pattern. Make the smallest coherent change with dedicated editing tools. Review the diff for unintended changes, then run focused tests and required project checks. If a fix fails twice or the scope grows, revisit the assumptions before writing more code.

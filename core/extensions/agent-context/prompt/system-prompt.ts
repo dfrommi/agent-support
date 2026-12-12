@@ -9,7 +9,7 @@ import type { ToolCatalog } from "../tools/tool-catalog.ts";
 const EXTENSION_DIR = fileURLToPath(new URL("..", import.meta.url));
 const SYSTEM_SECTIONS_DIR = path.resolve(EXTENSION_DIR, "../../../system-sections");
 
-async function loadSystemPromptSections(): Promise<Record<string, string>> {
+async function loadSystemPromptSections(profile: "guided" | "autonomous"): Promise<Record<string, string>> {
 	const files = await readdir(SYSTEM_SECTIONS_DIR, { withFileTypes: true });
 	const markdownFiles = files
 		.filter((file) => file.isFile() && file.name.endsWith(".md"))
@@ -19,12 +19,10 @@ async function loadSystemPromptSections(): Promise<Record<string, string>> {
 	for (const file of markdownFiles) {
 		const match = /^\d+_([a-z][a-z0-9_-]*)\.md$/.exec(file.name);
 		if (!match) throw new Error(`Invalid system section filename: ${file.name}`);
-		const content = await readFile(path.join(SYSTEM_SECTIONS_DIR, file.name), "utf8");
-		sections[match[1]] = content.replace(
-			"{{PI_CONTEXT_REFERENCE}}",
-			path.join(SYSTEM_SECTIONS_DIR, "references", "pi-context.md").replace(/\\/g, "/"),
-		);
+		sections[match[1]] = (await readFile(path.join(SYSTEM_SECTIONS_DIR, file.name), "utf8")).trim();
 	}
+
+	sections.execution = (await readFile(path.join(SYSTEM_SECTIONS_DIR, "profiles", profile + ".md"), "utf8")).trim();
 
 	return sections;
 }
@@ -34,12 +32,30 @@ export default function registerSystemPrompt(
 	getSkillCatalog: () => SkillCatalog,
 	getToolCatalog: () => ToolCatalog,
 ) {
-	pi.on("before_agent_start", async (event) => {
+	pi.on("before_agent_start", async (event, ctx) => {
 		const options = event.systemPromptOptions;
-		Object.assign(options.sections, await loadSystemPromptSections());
+
 		const tools = getToolCatalog();
 		tools.enforcePolicy();
 		if (options.selectedTools) options.selectedTools = tools.filterDisabledNames(options.selectedTools);
+
+		// Choose at run start, not session start: planning and implementation can use different models.
+		const profile = ctx.model?.id === "gpt-6.3-astra" ? "autonomous" : "guided";
+		const sections = await loadSystemPromptSections(profile);
+		const useSkill = options.selectedTools.includes("load_skill") && getSkillCatalog().get("pi-context");
+		sections.docs = sections.docs.replace(
+			"{{PI_CONTEXT_REFERENCE}}",
+			useSkill ? "load the `pi-context` skill" : `read \`${path.resolve(EXTENSION_DIR, "../../skills/pi-context/SKILL.md")}\``,
+		);
+		Object.assign(options.sections, sections);
+
+		// Keep the editor's safeguards and any custom rules; relax only Pi's routing hints.
+		if (profile === "autonomous") {
+			for (const [tool, prefix] of [["read", "Use read to examine files"], ["codemode", "Use codemode to batch"]]) {
+				const rules = options.toolGuidelines[tool];
+				if (rules) options.toolGuidelines[tool] = rules.filter((rule) => !rule.startsWith(prefix));
+			}
+		}
 
 		// Use Pi's built-in skills only as slash commands; publish this extension's curated list.
 		options.skills = [];
