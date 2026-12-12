@@ -15,6 +15,7 @@ const bFile = path.join(tmp, "b.rs");
 // The fake adapter's discoverable file set, mutated per test.
 let currentFiles: string[] = [];
 let indexCalls: string[][] = [];
+let discoveries = 0;
 
 function symbolFor(file: string): Symbol {
 	const name = path.basename(file).replace(/\.rs$/, "");
@@ -34,7 +35,10 @@ function symbolFor(file: string): Symbol {
 function makeAdapter(): LanguageAdapter {
 	return {
 		languageId: "test",
-		discoverSourceFiles: async () => [...currentFiles],
+		discoverSourceFiles: async () => {
+			discoveries++;
+			return [...currentFiles];
+		},
 		indexSymbols: async (_root, files) => {
 			indexCalls.push([...files]);
 			return files.map(symbolFor);
@@ -98,6 +102,53 @@ describe("getGraph incremental re-index", () => {
 
 		assert.equal(indexCalls.length, 1); // removals need no index call
 		assert.deepEqual(second.symbols.map((s) => s.name).sort(), ["a"]);
+	});
+
+	it("shares one scan and one reindex across a batch of concurrent reads", async () => {
+		await resetGraphs();
+		currentFiles = [aFile];
+		await getGraph(tmp, factory);
+		currentFiles.push(bFile);
+		indexCalls = [];
+		discoveries = 0;
+
+		const batch = await Promise.all(Array.from({ length: 10 }, () => getGraph(tmp, factory)));
+		assert.equal(discoveries, 1);
+		assert.deepEqual(indexCalls, [[bFile]]);
+		assert.ok(batch.every(graph => graph.symbol("b").length === 1));
+	});
+
+	it("a request arriving during indexing sees edits made after the snapshot", async () => {
+		await resetGraphs();
+		currentFiles = [aFile];
+		const adapter = makeAdapter();
+		const entered = Promise.withResolvers<void>();
+		const release = Promise.withResolvers<void>();
+		const index = adapter.indexSymbols;
+		adapter.indexSymbols = async (root, files) => {
+			entered.resolve();
+			await release.promise;
+			return index(root, files);
+		};
+		const first = getGraph(tmp, async () => adapter);
+		await entered.promise;
+		currentFiles.push(bFile);
+		const later = getGraph(tmp, factory);
+		release.resolve();
+		await first;
+		assert.equal((await later).symbol("b").length, 1);
+	});
+
+	it("closes failed adapters and lets a later query retry", async () => {
+		await resetGraphs();
+		currentFiles = [aFile];
+		const adapter = makeAdapter();
+		let closed = false;
+		adapter.close = async () => { closed = true; };
+		adapter.indexSymbols = async () => { throw new Error("offline"); };
+		await assert.rejects(getGraph(tmp, async () => adapter), /offline/);
+		assert.ok(closed);
+		assert.equal((await getGraph(tmp, factory)).symbol("a").length, 1);
 	});
 
 	it("indexes newly added files", async () => {
