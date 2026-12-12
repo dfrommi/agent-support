@@ -1,1 +1,1 @@
-Make reversible implementation decisions independently. Prefer dedicated tools for routine edits. Use scripts when they simplify the work. Batch or filter results when it saves time or context. Check the diff and verify the outcome before reporting success.
+Make reversible implementation decisions independently. Prefer dedicated tools for routine edits and scripts for repetitive transformations. Review the diff and verify the outcome before reporting success.

@@ -12,22 +12,24 @@ const SYSTEM_SECTIONS_DIR = path.resolve(EXTENSION_DIR, "../../../system-section
 type Profile = "guided" | "autonomous";
 type PromptOptions = BeforeAgentStartEvent["systemPromptOptions"];
 
-// Opt tool authors into the always-loaded rules by name, never by matching their wording.
-const shared = ["code", "code_search", "ask_user_question"];
-const guidanceTools = {
-	autonomous: shared,
-	guided: [...shared, "read", "edit", "write", "undo", "codemode"],
-};
+// Keep tool mechanics in the schemas. Spend prompt space on trade-offs the schemas miss.
+const includeAuthorGuidance = new Set(["code", "code_search", "ask_user_question"]);
+const toolHints = new Map([
+	["edit", "Keep edit matches short and unique. Batch changes that should roll back together. Use replaceAll only if every match should change."],
+	["undo", "Prefer undo to revert your last edit to a file in full without regenerating the old text."],
+	["codemode", 'Use codemode to filter large results or batch independent reads. `await api("name")` shows original tool guidance.'],
+	["job", "While a job runs, do independent work, then wait once. Repeat the check if its inputs changed."],
+]);
 
-function renderRules(options: PromptOptions, profile: Profile): string {
+function renderRules(options: PromptOptions): string {
 	const rules = new Set(["Preserve existing user changes."]);
-	const visible = options.selectedTools.filter(name => !options.hiddenTools.includes(name));
-	for (const name of visible) {
-		if (!guidanceTools[profile].includes(name)) continue;
-		for (const rule of options.toolGuidelines[name] ?? []) rules.add(rule.trim());
-	}
-	if (visible.includes("codemode")) {
-		rules.add('For unfamiliar tools, `await api("tool_name")` in codemode shows their original guidance.');
+	for (const name of options.selectedTools) {
+		if (options.hiddenTools.includes(name)) continue;
+		if (includeAuthorGuidance.has(name)) {
+			for (const rule of options.toolGuidelines[name] ?? []) rules.add(rule.trim());
+		}
+		const hint = toolHints.get(name);
+		if (hint) rules.add(hint);
 	}
 	for (const rule of options.promptGuidelines) rules.add(rule.trim());
 	return [...rules].filter(Boolean).map(rule => `- ${rule}`).join("\n");
@@ -76,7 +78,7 @@ export default function registerSystemPrompt(
 		// Replace Pi's default rules, including its hard-coded suggestion to use find.
 		// Leave tool metadata intact for codemode discovery and later model switches.
 		if (!options.customPrompt && !options.sections.rules) {
-			options.sections.rules = renderRules(options, profile);
+			options.sections.rules = renderRules(options);
 		}
 
 		// Use Pi's built-in skills only as slash commands; publish this extension's curated list.

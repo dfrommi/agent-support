@@ -27,9 +27,11 @@ policy are shared. Switch models between prompts; no restart is needed.
 
 `core/extensions/agent-context/prompt/system-prompt.ts` selects which visible
 tools contribute guidelines to Pi's default `<rules>` section. Both profiles
-include Codey and user choices. Guided also includes the file tools and
-codemode. New tools keep their descriptions and schemas, but their rules
-are opt-in. Inspect a callable tool's original guidance with
+share the same tool policy. Codey and user choices contribute their own
+guidance. Short local hints cover edit scope, undo, batching and background
+checks. Guided adds workflow and recovery steps, not more tool restrictions.
+New tools keep their descriptions and schemas, but their rules are opt-in.
+Inspect a callable tool's original guidance with
 `return await api("tool_name")` in codemode. This affects prompt text only,
 not tool access, edit safeguards or command blocking.
 

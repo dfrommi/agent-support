@@ -14,7 +14,7 @@ function session() {
 		() => ({ enforcePolicy() {}, filterDisabledNames: (names: string[]) => names }) as ToolCatalog,
 	);
 
-	const tools = ["bash", "read", "edit", "write", "undo", "codemode", "code", "code_search", "ask_user_question", "load_skill", "new_tool"];
+	const tools = ["bash", "read", "edit", "write", "undo", "codemode", "job", "code", "code_search", "ask_user_question", "load_skill", "new_tool"];
 	return async (id?: string, overrides: Partial<BeforeAgentStartEvent["systemPromptOptions"]> = {}) => {
 		const options: BeforeAgentStartEvent["systemPromptOptions"] = {
 			cwd: process.cwd(),
@@ -41,10 +41,10 @@ test("switching models in one session changes guidance without changing tools or
 	assert.notEqual(guided.sections.execution, autonomous.sections.execution);
 	assert.deepEqual(autonomous.selectedTools, guided.selectedTools);
 	assert.deepEqual(autonomous.toolGuidelines, guided.toolGuidelines);
-	for (const name of ["read", "edit", "write", "undo", "codemode"]) {
-		assert.ok(guided.sections.rules.includes(`Guidance from [${name}]`));
-		assert.ok(!autonomous.sections.rules.includes(`Guidance from [${name}]`));
-	}
+	assert.equal(autonomous.sections.rules, guided.sections.rules);
+	assert.match(guided.sections.rules, /undo.*last edit/i);
+	assert.match(guided.sections.rules, /job.*wait/i);
+	assert.doesNotMatch(guided.sections.rules, /Guidance from \[(read|edit|write|undo|codemode|job)\]/);
 	for (const { sections, toolGuidelines } of [autonomous, guided]) {
 		for (const name of ["code", "code_search", "ask_user_question"]) {
 			assert.ok(sections.rules.includes(`Guidance from [${name}]`));
@@ -64,11 +64,17 @@ test("switching models in one session changes guidance without changing tools or
 
 test("omit hidden and inactive tools, including the discovery hint without codemode", async () => {
 	const { sections } = await session()("gpt-6-luna", {
-		selectedTools: ["edit", "code", "new_tool"],
-		hiddenTools: ["edit"],
+		selectedTools: ["edit", "undo", "code", "new_tool"],
+		hiddenTools: ["edit", "undo"],
 	});
 	assert.match(sections.rules, /\[code\]/);
-	assert.doesNotMatch(sections.rules, /\[edit\]|\[code_search\]|api\(/);
+	assert.doesNotMatch(sections.rules, /\b(edit|undo|job|codemode)\b|\[code_search\]|api\(/);
+});
+
+test("recovery guidance is available even when the tool supplies no prompt guidelines", async () => {
+	const { sections } = await session()("gpt-6.3-astra", { selectedTools: ["undo"], toolGuidelines: {} });
+	assert.match(sections.rules, /undo.*last edit/i);
+	assert.doesNotMatch(sections.rules, /replaceAll|api\(/);
 });
 
 test("respect a custom prompt or an explicit rules section from another extension", async () => {
