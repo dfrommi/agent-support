@@ -64,6 +64,8 @@ test("switching models in one session changes guidance without changing tools or
 	assert.match(guided.sections.rules, /undo.*last edit/i);
 	assert.match(guided.sections.rules, /job.*wait/i);
 	for (const { sections, toolGuidelines } of [autonomous, guided]) {
+		assert.equal(sections["tool-use"], undefined);
+		assert.match(sections.rules, /MUST use `fd` and `rg`/);
 		assert.doesNotMatch(sections.rules, /Guidance from|Codey/i);
 		for (const name of ["code", "code_search", "ask_user_question"]) {
 			assert.ok(sections.rules.includes("`" + name + "`"));
@@ -74,7 +76,7 @@ test("switching models in one session changes guidance without changing tools or
 		assert.match(sections.rules, /api\(/);
 	}
 	assert.equal(autonomous.sections.project, "keep me");
-	assert.match(autonomous.sections["tool-use"], /MUST use `fd` and `rg`/);
+
 	assert.match(guided.sections.docs, /load the `pi-context` skill/);
 	assert.deepEqual(await start("gpt-6-luna"), guided);
 	assert.deepEqual(await start("unknown"), guided);
