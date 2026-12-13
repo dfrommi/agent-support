@@ -18,42 +18,6 @@ Most tasks don't go the full distance. Very simple tasks or analysis uses none o
 For more complex tasks, a more capable model is used to `discuss` and `refine`. Implementation then switches to a smaller one.
 If the conversation grows, skill `task-handoff` creates a handoff for a new conversation tailored to this process.
 
-## Agent environment
-
-The core extension selects a profile on each run: `autonomous` for
-`gpt-6.3-astra`, `guided` for Luna and other or unknown models.
-
-Any numbered section in `system-sections/` can have a profile variant.
-For example, `profiles/02_role.guided.md` replaces `02_role.md` for guided
-runs only. Keep the same number and section name. Without a shared file,
-only profiles with a matching file get that section. Compare the two
-`profiles/07_execution.*.md` files for an example.
-
-The two `profiles/08_rules.*.md` files replace Pi's default tool guidance.
-In these files, a line starting with "- `tool_name`:" is included only
-when that tool is visible. Keep each such bullet on one line. Other text
-applies unconditionally. Non-tool prompt guidelines are appended.
-
-New tools retain their descriptions and schemas. Add guidance to the
-Markdown files if needed. To inspect the original guidance for a callable
-tool, use `return await api("tool_name")` in codemode. Profile selection
-does not change tool access, edit safeguards or command blocking.
-
-Use `job` for a long Bash check when there is independent work to do.
-Start with `{ action: "start", command: "cargo test" }`, then
-`{ action: "wait", id }` for the final status and output tail. `status`
-does not wait; `cancel` stops a running command. Jobs run through Pi's
-Bash hooks, not a second shell implementation. Timeout: 600 seconds by
-default, up to 3600. At most three run at once; eight are retained, with
-completed jobs evicted first. Reloading or leaving a session cancels its
-jobs. A completion notification does not start a model turn.
-
-See [Codey](codey/README.md) for programmatic code queries. Compare tool
-use with `python3 scripts/analyze-sessions.py --model luna --only tools`.
-Counts separate direct calls and nested calls, including those from
-codemode. Pi records a background Bash call as unfinished if the start
-tool returned before it finished. Collect the result with `wait`.
-
 ## Thirdparty Pi Packages
 
 ```bash

@@ -7,6 +7,6 @@ export default function subagentResume(pi: ExtensionAPI) {
 		const sessionId = ctx.sessionManager.getSessionId();
 		if (!ctx.sessionManager.getSessionFile()) return;
 
-		console.error(`To resume this session: pi --session ${sessionId} -p "<prompt>"`);
+		console.error(`<subagent>To resume this session: pi --session ${sessionId} -p "<prompt>"</subagent>`);
 	});
 }
