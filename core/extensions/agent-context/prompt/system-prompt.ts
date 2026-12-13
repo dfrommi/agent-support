@@ -12,6 +12,10 @@ const SYSTEM_SECTIONS_DIR = path.resolve(EXTENSION_DIR, "../../../system-section
 type Profile = "guided" | "autonomous";
 type PromptOptions = BeforeAgentStartEvent["systemPromptOptions"];
 
+function profile_for_model(modelId: string | undefined): Profile {
+  return modelId === "gpt-6.3-astra" ? "autonomous" : "guided";
+}
+
 function renderRules(markdown: string, options: PromptOptions): string {
 	const rules = markdown.split("\n").filter(line => {
 		const tool = /^- `([^`]+)`:/.exec(line)?.[1];
@@ -36,10 +40,8 @@ export function selectSectionFiles(files: string[], profile: Profile): Map<strin
 
 async function loadSystemPromptSections(profile: Profile): Promise<Record<string, string>> {
 	const files: string[] = [];
-	for (const dir of ["", "profiles"]) {
-		for (const file of await readdir(path.join(SYSTEM_SECTIONS_DIR, dir), { withFileTypes: true })) {
-			if (file.isFile() && file.name.endsWith(".md")) files.push(path.join(dir, file.name));
-		}
+	for (const file of await readdir(SYSTEM_SECTIONS_DIR, { withFileTypes: true })) {
+		if (file.isFile() && file.name.endsWith(".md")) files.push(file.name);
 	}
 	const sections: Record<string, string> = {};
 	for (const [name, file] of selectSectionFiles(files, profile)) {
@@ -61,15 +63,9 @@ export default function registerSystemPrompt(
 		if (options.selectedTools) options.selectedTools = tools.filterDisabledNames(options.selectedTools);
 
 		// Choose at run start, not session start: planning and implementation can use different models.
-		const profile = ctx.model?.id === "gpt-6.3-astra" ? "autonomous" : "guided";
+		const profile = profile_for_model(ctx.model?.id);
 		const sections = await loadSystemPromptSections(profile);
-		if (sections.docs) {
-			const useSkill = options.selectedTools.includes("load_skill") && getSkillCatalog().get("pi-context");
-			sections.docs = sections.docs.replace(
-				"{{PI_CONTEXT_REFERENCE}}",
-				useSkill ? "load the `pi-context` skill" : `read \`${path.resolve(EXTENSION_DIR, "../../skills/pi-context/SKILL.md")}\``,
-			);
-		}
+    
 		// Respect explicit overrides. Keep the original tool metadata available to codemode.
 		if (options.customPrompt || options.sections.rules) delete sections.rules;
 		else if (sections.rules) sections.rules = renderRules(sections.rules, options);

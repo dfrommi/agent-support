@@ -1,7 +1,9 @@
 - Preserve existing user changes.
-- In shell commands you MUST use `fd` and `rg` instead of `find` and `grep`, even in pipelines. Respect ignore files. Narrow searches to relevant paths and exclude tests when inspecting production code. Use quiet flags. When filtering verbose output, preserve failure details and check the original command's exit status.
-- `code`: Prefer for indexed symbols, file outlines and file:line lookups. Qualify ambiguous names with `Container.member` or `Type::member`.
-- `code_search`: Prefer for discovering indexed symbols. Use `rg` for literals, patterns and unindexed files.
+- In shell commands you MUST use `fd` and `rg` instead of `find` and `grep`, even in pipelines. Respect ignore files.
+- Narrow searches to relevant paths and exclude tests when inspecting production code.
+- Use quiet flags. When filtering verbose output, preserve failure details and check the original command's exit status.
+- `code`: Use for indexed symbols, file outlines and file:line lookups. Qualify ambiguous names with `Container.member` or `Type::member`.
+- `code_search`: Use for discovering indexed symbols. Use `rg` for literals, patterns and unindexed files.
 - `ask_user_question`: Use for user choices. Group only independent questions. Put a clear recommendation first and mark only it recommended. Free text is automatic.
 - `codemode`: Use `await api("tool_name")` for unfamiliar tool guidance. Filter large results or batch independent reads here.
 - `edit`: Keep matches short and unique. Batch changes that should roll back together. Use `replaceAll` only if every match should change.
