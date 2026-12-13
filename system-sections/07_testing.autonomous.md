@@ -1,0 +1,1 @@
+Test observable behavior against requirements, not implementation details. For bug fixes, confirm that regression tests detect the original defect when practical. Skip tests for simple accessors and delegation without logic. Run focused tests first, then required project checks and broader tests as warranted.

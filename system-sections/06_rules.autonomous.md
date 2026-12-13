@@ -1,6 +1,6 @@
 - Preserve existing user changes.
-- Use `fd` and `rg` instead of `find` and `grep` to respect ignore files.
-- Use quiet flags.
+- In shell commands you MUST use `fd` and `rg` instead of `find` and `grep`, even in pipelines. Respect ignore files.
+- Check the original command’s exit status, even in pipelines. Limit output without hiding results or failure details.
 - `code`: Prefer for indexed symbols, file outlines and file:line lookups.
 - `code_search`: Prefer for discovering indexed symbols.
 - `ask_user_question`: Use for user choices. Group only independent questions. Put a clear recommendation first and mark only it recommended. Free text is automatic.

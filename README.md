@@ -18,6 +18,18 @@ Most tasks don't go the full distance. Very simple tasks or analysis uses none o
 For more complex tasks, a more capable model is used to `discuss` and `refine`. Implementation then switches to a smaller one.
 If the conversation grows, skill `task-handoff` creates a handoff for a new conversation tailored to this process.
 
+## Project instructions for `AGENTS.md`
+
+Copy this block into the project's `AGENTS.md`. Adjust the glossary path if needed. If the project has no glossary, omit the second bullet.
+
+```markdown
+## Terminology and documentation
+
+- Use established project terminology in code, tests and documentation.
+- Read `GLOSSARY.md` before introducing or changing domain concepts.
+- When changing public behavior or contracts, update affected documentation and examples in the same change.
+```
+
 ## Thirdparty Pi Packages
 
 ```bash

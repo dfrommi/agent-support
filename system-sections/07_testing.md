@@ -1,1 +1,4 @@
-Add tests that verify intent, not just behavior. Do not write tautological tests. Skip tests for trivial changes such as getters, setters, or plain delegation. Run tests for changed code first; expand to the full suite when those tests pass and the change warrants it.
+Test observable behavior. Derive expected results from requirements, independently of the implementation.
+- For bug fixes, verify when practical that the regression test detects the original defect.
+- Cover relevant boundaries and failure cases. Skip tests for simple accessors and delegation without logic.
+- Run focused tests first, then required project checks. Expand to the full suite for changes with broad impact.
