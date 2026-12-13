@@ -12,16 +12,15 @@ function escapeXml(value: string): string {
 export function renderAvailableSkills(skills: readonly Skill[]): string {
 	const visibleSkills = skills.filter((skill) => !skill.disableModelInvocation);
 	const lines = [
-		"When a listed skill matches the task, use `load_skill` to load its instructions. Also load a skill when the user asks for it by name, even if it is not listed.",
-		"Load each skill only once per conversation.",
-		"After loading a skill, use its returned `base_dir` for relative paths. Run `$BASE_DIR/<relative-path>`; do not resolve paths from the project directory.",
+    "When a listed skill applies to the task, load it with `load_skill` before acting. Load each skill only once per conversation.", 
+    "Resolve relative paths in its instructions from the returned `base_dir`, not from the project directory."
 	];
 	if (visibleSkills.length === 0) return lines.join("\n");
 
 	lines.push("", "<available_skills>");
 	for (const skill of visibleSkills) {
 		lines.push(`  <skill name="${skill.name}">`);
-		lines.push(`    ${escapeXml(skill.description)}`);
+		lines.push(`    ${skill.description.trim()}`);
 		lines.push("  </skill>");
 	}
 	lines.push("</available_skills>");

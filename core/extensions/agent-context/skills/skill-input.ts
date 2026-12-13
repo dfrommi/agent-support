@@ -115,8 +115,13 @@ export function parseSkillInput(text: string, catalog: SkillCatalog): ParsedSkil
 		.filter((skill): skill is NonNullable<typeof skill> => skill !== undefined);
 	if (requested.length === 0) return undefined;
 
+	if (native) {
+		const args = native[2];
+		return { requested, userText: args?.trim() ? args : `Execute skill \`${native[1]}\`.` };
+	}
+
 	return {
 		requested,
-		userText: native ? native[2] ?? "" : replaceSkillReferences(text, references, new Set(requested.map((skill) => skill.name))),
+		userText: replaceSkillReferences(text, references, new Set(requested.map((skill) => skill.name))),
 	};
 }

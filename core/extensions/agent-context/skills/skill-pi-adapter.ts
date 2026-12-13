@@ -91,8 +91,8 @@ export default function registerSkillPiAdapter(pi: ExtensionAPI, getSkillCatalog
 		if (event.source === "extension") return { action: "continue" };
 
 		const catalog = getSkillCatalog();
-		const dollarInput = parseSkillInput(event.text, catalog);
-		if (pendingSkills.length === 0 && !dollarInput) return { action: "continue" };
+		const skillInput = parseSkillInput(event.text, catalog);
+		if (pendingSkills.length === 0 && !skillInput) return { action: "continue" };
 
 		const branchLoaded = getLoadedSkillNames(ctx.sessionManager.getBranch());
 		const loadedNames = new Set([...branchLoaded, ...loadedSkills.keys()]);
@@ -102,28 +102,29 @@ export default function registerSkillPiAdapter(pi: ExtensionAPI, getSkillCatalog
 			const skill = catalog.get(name);
 			if (skill && !loadedNames.has(name)) requestedByName.set(name, skill);
 		}
-		for (const skill of dollarInput?.requested ?? []) {
+		for (const skill of skillInput?.requested ?? []) {
 			requestedByName.set(skill.name, skill);
 		}
 
 		const requested = [...requestedByName.values()];
-		const userText = dollarInput?.userText ?? event.text;
+		const userText = skillInput?.userText ?? event.text;
 		if (requested.length === 0) {
 			clearPendingSkills(ctx);
 			return { action: "continue" };
 		}
 
 		const blocks = await Promise.all(requested.map(loadSkill));
+		// Pi only consumes nextTurn messages when a new run starts, not for queued input.
+		const delivery = event.streamingBehavior ? undefined : { deliverAs: "nextTurn" as const };
 		for (let index = 0; index < requested.length; index++) {
-			await pi.sendMessage({
+			pi.sendMessage({
 				customType: "skill",
 				content: blocks[index],
 				display: true,
 				details: { name: requested[index].name },
-			}, userText || index < requested.length - 1 ? undefined : { triggerTurn: true });
+			}, delivery);
 		}
 		clearPendingSkills(ctx);
-		if (!userText) return { action: "handled" };
 		return { action: "transform", text: userText, ...(event.images ? { images: event.images } : {}) };
 	});
 
