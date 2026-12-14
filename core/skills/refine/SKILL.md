@@ -23,6 +23,7 @@ Reach agreement on an ordered sequence of implementation slices.
 - Identify *coherent vertical slices* that can be reviewed independently.
 - Consider *requirement-driven*, *code-driven*, and *architecture-driven* split options.
 - Optimize for *low mental load*, *independent value* where possible, *meaningful review*, and subtasks that keep the *build stable*.
+- Expose consequential design decisions early so changing direction stays cheap. When several components will use the same approach, prefer one small, representative implementation for review before repeating it.
 - Consider whether a *refactoring slice* is needed before a functional slice.
 - Check that each slice has a *clear boundary* and that later slices can build on earlier ones.
 - If working on a ticket, use its subtasks as hint for functional split.
@@ -47,8 +48,7 @@ Once the user confirms the split, activate the first slice and work only on it.
 
 - Do not implement, plan, or investigate later slices except where necessary to validate the current boundary.
 - Keep the ordered split list in the conversation and track completed/current/pending slices explicitly.
-- At the end of the active slice, stop and report the changed files, validation, deviations, and review questions.
-- Wait for explicit user confirmation. When the user confirms the active slice, commit it and immediately start the next pending slice.
-- A confirmation such as "continue", "next", or equivalent advances exactly one slice; otherwise ask for clarification.
+- At the end of the active slice, report changed files, validation results and deviations. Highlight design decisions that later slices depend on and direct review questions to those decisions. Stop and wait for approval.
+- Review feedback keeps the current slice active. After making requested changes, repeat validation and return the revised slice for explicit approval.
+- On explicit approval of the active slice (for example, "continue" or "next"), commit it and start only the next pending slice, if any. If approval is unclear, ask before committing or advancing.
 - Do not use words like "slice" or "step" in commit messages.
-- Do not automatically start the next slice after reporting completion.

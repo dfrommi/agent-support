@@ -11,7 +11,7 @@ Skills and extensions for how I work with Pi.
 | 3 | diff | Diff with comment possibility after each slice to provide review feedback. | Slice-implementation aligned | `/diff` |
 | 4 | - | Approve slice to continue with next | Committed slice and start of next slice | `Approved` |
 | 5 | review-simplify | Checks code for possible simplifications | Cleaner code | `/skill:review-simplify` |
-| 6 | code-review | Full blown retro if the task is complex (optional as token-hungry) | Requirements and bugs checked | `/skill:code-review` |
+| 6 | code-review | One independent reviewer checks the change | Bugs, unmet requirements and standards violations identified | `/skill:code-review` |
 | 7 | retro | Derive learnings for the future from the conversation | Skills and docs updated | `/skill:retro` |
 
 Most tasks don't go the full distance. Very simple tasks or analysis uses none of it, smaller straight-forward tasks only `discuss` and maybe `review-simplify`.

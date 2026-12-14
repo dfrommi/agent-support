@@ -9,7 +9,8 @@ Source: <https://github.com/DietrichGebert/ponytail/blob/main/skills/ponytail-re
 Adjustments:
 
 - added code-snippets output of old and new to the skill for better comparison.
-- added validation step to make sure it won't break the code base
+- validate behaviour against affected callers and dependencies
+- include duplication and treat line counts as information, not the goal
 
 ## domain-modeling
 
