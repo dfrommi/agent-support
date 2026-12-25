@@ -51,7 +51,7 @@ export default function registerJobs(pi: ExtensionAPI) {
 	pi.registerTool({
 		name: "job",
 		label: "Background job",
-		description: "Start a slow Bash check while doing independent work. Use status to poll, wait to collect the final output tail, or cancel. Session only. Wait before claiming success.",
+		description: "Use Bash for commands you will wait for. Use this tool only when you can do independent work while the command runs. Start a job, do that work, then wait to collect the final output tail. Use status to poll or cancel. Session only. Wait before claiming success.",
 		reachesTools: () => ["bash"],
 		parameters: Type.Object({
 			action: Type.Union([Type.Literal("start"), Type.Literal("status"), Type.Literal("wait"), Type.Literal("cancel")]),
